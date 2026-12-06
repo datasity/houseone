@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotelOps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for a small hotel: calm, dense, exact, like a well-kept ledger
+   IDEA the front-desk day book: one working date, every room, every bottle, every naira carried to tomorrow
+   PICTURE the live room board for the working date, then the money check
+   COLOUR white paper, ink #101418, warm yellow #ffd84a slab on the one key figure, status tints for rooms
+   TYPE Manrope 800 for titles and figures, Manrope 500 for text
+   LAYOUT top bar + tabs; board and alerts side by side on a laptop, stacked on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f1,#0e1013);--panel:light-dark(#ffffff,#171a1f);--ink:light-dark(#101418,#eef0f2);--mut:light-dark(#5d646d,#9aa3ad);--line:light-dark(#e2e2de,#2a2f36);--soft:light-dark(#f7f7f4,#1d2127);--key:#ffd84a;--keyink:#2b2200;
+--bk:light-dark(#e7effa,#17263a);--bkI:light-dark(#1f4e86,#9cc2f0);--wk:light-dark(#e6f4ec,#14291e);--wkI:light-dark(#17663f,#8fd6ad);--rd:light-dark(#fbe9e9,#3a1717);--rdI:light-dark(#a12a2a,#f2a3a3);--am:light-dark(#fff3d6,#33280f);--amI:light-dark(#8a5a00,#f0c56b);--fr:light-dark(#f1f1ee,#22262c);--frI:light-dark(#5d646d,#a8b0b9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.1}
+.mut{color:var(--mut)}[hidden]{display:none!important}.r{text-align:right}.nw{white-space:nowrap}.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#login{min-height:100svh;display:grid;place-items:center;padding:24px 16px}
+.lcard{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px}
+.mark{width:48px;height:48px;border-radius:12px;background:var(--ink);color:var(--panel);display:grid;place-items:center;font-weight:800;font-size:20px;margin-bottom:14px}
+.fld{display:grid;gap:6px;margin-bottom:14px}.fld label{font-size:13px;font-weight:700}
+input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:8px 11px;font-size:16px;width:100%}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.btn{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:0 14px;font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--mut)}.btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}.btn.sm{min-height:34px;padding:0 10px;font-size:13px}.btn.dan{color:var(--rdI)}
+.err{background:var(--rd);color:var(--rdI);border-radius:9px;padding:9px 12px;font-size:13px;margin-bottom:12px}
+</style>
+<div id="login" hidden>
+ <form class="lcard" id="lform">
+  <div class="mark">H</div>
+  <h1 style="font-size:26px">HotelOps</h1>
+  <p class="mut" style="margin:4px 0 20px">Sign in to start the day</p>
+  <div id="lerr" class="err" hidden>Wrong PIN for that person.</div>
+  <div class="fld"><label for="luser">Who are you</label><select id="luser"></select></div>
+  <div class="fld"><label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password" required></div>
+  <button class="btn pri" style="width:100%;justify-content:center" type="submit">Sign in</button>
+  <p class="mut" style="font-size:13px;margin:14px 0 0">Test phase: data stays in this browser. Starting PINs are Owner 1111, Front desk 2222, Bar 3333. Change them in Settings.</p>
+ </form>
+</div>
+
+<style>
+.top{position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar1{display:flex;align-items:center;gap:12px;padding:10px max(16px,2vw);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;margin-right:auto}
+.brand .mark{width:34px;height:34px;font-size:15px;margin:0;border-radius:9px}
+.wd{display:flex;align-items:center;gap:6px}.wd input{width:auto;min-height:38px;padding:4px 8px}
+.who{font-size:13px;font-weight:700;background:var(--soft);border-radius:20px;padding:6px 12px}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding:0 max(16px,2vw) 8px;scrollbar-width:none}
+.tabs a{flex:none;text-decoration:none;color:var(--mut);font-weight:700;font-size:14px;padding:8px 12px;border-radius:9px}
+.tabs a.on{background:var(--ink);color:var(--panel)}
+main{max-width:1240px;margin:0 auto;padding:18px max(16px,2vw) 60px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.head h1{font-size:clamp(26px,3.4vw,36px)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.panel h2{font-size:17px;margin-bottom:10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:13px;color:var(--mut);font-weight:600}.kpi .v{font-size:clamp(20px,2.4vw,26px);font-weight:800;margin-top:4px;white-space:nowrap}
+.kpi.key{background:var(--key);border-color:var(--key);color:var(--keyink)}.kpi.key .l{color:var(--keyink)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media(max-width:700px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.room{border:1px solid var(--line);border-radius:11px;padding:10px;cursor:pointer;background:var(--panel);text-align:left;min-height:96px;display:flex;flex-direction:column;gap:4px}
+.room:hover{border-color:var(--mut)}.room b{font-size:17px}.room .g{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.p-bk{background:var(--bk);color:var(--bkI)}.p-wk{background:var(--wk);color:var(--wkI)}.p-rd{background:var(--rd);color:var(--rdI)}.p-am{background:var(--am);color:var(--amI)}.p-fr{background:var(--fr);color:var(--frI)}
+.alerts{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.alerts li{display:flex;gap:10px;align-items:flex-start;font-size:14px;padding:9px 11px;border-radius:9px;background:var(--soft)}
+.alerts li.bad{background:var(--rd);color:var(--rdI)}.alerts li.warn{background:var(--am);color:var(--amI)}.alerts li.ok{background:var(--wk);color:var(--wkI)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12px;color:var(--mut);font-weight:700;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
+td input{min-height:36px;padding:4px 7px;font-size:15px;max-width:84px;text-align:right}
+.sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.sub a{text-decoration:none;font-weight:700;font-size:14px;padding:7px 12px;border-radius:20px;border:1px solid var(--line);color:var(--mut)}
+.sub a.on{border-color:var(--ink);color:var(--ink);background:var(--soft)}
+.rec td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rec tr.t td{font-weight:800;border-top:2px solid var(--ink)}
+.rec input{max-width:150px}
+.big{font-size:clamp(28px,4vw,40px);font-weight:800;white-space:nowrap}
+.cal td,.cal th{padding:4px;font-size:12px;text-align:center;border:1px solid var(--line);min-width:72px}
+.cal td.f{cursor:pointer}.cal td.f:hover{background:var(--soft)}
+.cal .c{display:block;border-radius:6px;padding:4px 3px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:96px;margin:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.f2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.bars .b{display:grid;grid-template-columns:minmax(90px,170px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.bars .t{height:12px;border-radius:6px;background:var(--soft);overflow:hidden}.bars .t i{display:block;height:100%;background:var(--ink)}
+dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 24px);background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgba(10,12,16,.5)}
+.dh{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.db{padding:16px 18px;max-height:70svh;overflow:auto}.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;z-index:50;max-width:90vw}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--panel);flex-wrap:wrap}.seg button{border:0;background:none;padding:7px 12px;border-radius:7px;font-weight:700;font-size:14px;cursor:pointer;color:var(--mut)}.seg button.on{background:var(--ink);color:var(--panel)}
+.cal7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.wd2{font-size:12px;color:var(--mut);font-weight:700;text-align:center}
+.cd{border:1px solid var(--line);border-radius:9px;min-height:74px;padding:6px;display:flex;flex-direction:column;gap:2px;text-align:left;cursor:pointer;color:var(--ink);font:inherit}.cd.off{background:var(--soft);cursor:default;opacity:.55}.cd.sel{outline:2px solid var(--ink)}
+.cd .dn{font-size:12px;font-weight:800}.cd b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cd .mut{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){.cd{min-height:58px;padding:4px}.cd b{font-size:10.5px}.cd .mut{display:none}}
+.empty{padding:22px;text-align:center;color:var(--mut)}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 4px}.stack td::before{content:attr(data-l);color:var(--mut);font-size:13px}.stack td.r{text-align:right}}
+</style>
+<div id="app" hidden>
+ <header class="top">
+  <div class="bar1">
+   <div class="brand"><span class="mark">H</span><span id="hname">HotelOps</span></div>
+   <label class="wd"><span class="mut" style="font-size:13px;font-weight:700">Working date</span><input type="date" id="wdate"></label>
+   <span class="who" id="who"></span>
+   <button class="btn sm" id="logout" type="button">Sign out</button>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+ </header>
+ <main id="view"></main>
+</div>
+<dialog id="dlg"><form method="dialog" id="dform"><div class="dh"><h2 id="dtitle" style="font-size:18px"></h2><button class="btn sm" value="cancel" type="button" id="dx">Close</button></div><div class="db" id="dbody"></div><div class="df" id="dfoot"></div></form></dialog>
+<div id="toast" hidden></div>
+
+<script>
+{
+/* ================= utilities ================= */
+const KEY='hotelops_v3';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=v=>{const x=Number(v);return Number.isFinite(x)?x:0};
+const ngn=v=>(N(v)<0?'-':'')+'₦'+Math.round(Math.abs(N(v))).toLocaleString('en-NG');
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
+const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const today=()=>ds(new Date());
+const nice=s=>s?pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short'}):'';
+const uid=p=>p+Date.now().toString(36).slice(-5)+Math.random().toString(36).slice(2,5);
+const sum=(a,f)=>a.reduce((t,x)=>t+N(f(x)),0);
+const month=s=>s.slice(0,7);
+const mname=m=>pd(m+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+
+/* ================= data: opening figures from the Excel workbooks (5 Dec closing) ================= */
+const P=[["G/BERG","Drinks",12,1200,9200,41,8,5.2],["Castle Lite","Drinks",12,1200,9700,37,9.86,4.8],["Gulder","Drinks",12,1500,12625,33,2,1.9],["B/Stout","Drinks",12,2000,16370,18,2.1,2.08],["Desperado","Drinks",20,1500,21915,11,5.4,3.75],["Farouz","Drinks",24,600,11245,0,3.35,2.1],["Smiroff","Drinks",12,2000,17250,26,.46,.68],["Water","Drinks",12,300,1550,19,11.03,4.63],["Trophy","Drinks",12,1100,8700,12,1.43,1.89],["Hineken","Drinks",12,2000,14315,7,1.03,1.17],["Malt","Drinks",24,800,13550,6,2.53,1.78],["small smiroff","Drinks",24,1000,17400,0,.96,1.32],["Hollandia Yoghurt 1 ltr","Others",10,2000,16100,8,.48,.64],["Puppy biig","Others",6,1500,6200,0,.23,.46],["fanta","Others",12,600,4500,11,1,1.19],["Coke pet 50cl","Others",12,600,4400,19,.77,.99],["Predator","Others",12,700,4800,12,.41,.65],["Action per 20cl","Others",24,1000,15800,21,2.3,1.64],["jekomo","Others",24,700,11000,8,.33,.59],["Monster","Others",12,1500,10800,9,.07,.25],["baron","Others",6,5000,21500,9,1.23,.67],["origin Pet","Others",24,1200,0,4,1.67,1.44]];
+const OPEN_BAR_DEBTS=[["owoegebe",21200],["shola",2400],["oppressor",2400],["Tunde",3000],["room 3",1400],["aheed",5300],["Arike",7600],["baba",800]];
+const XL={"bar":{"2026-10-19":{"stock":{"G/BERG":47,"Castle Lite":40,"Gulder":8,"B/Stout":8,"Desperado":18,"Farouz":7,"Smiroff":9,"Water":49,"Trophy":11,"Hineken":9,"Malt":26,"Hollandia Yoghurt 1 ltr":4,"Puppy biig":4,"fanta":11,"Coke pet 50cl":9,"Predator":10,"Action per 20cl":19,"jekomo":23,"Monster":12},"bank":0,"cash":0,"mStock":0,"mAcct":0,"debts":[],"mDebts":[]},"2026-10-20":{"stock":{"G/BERG":39,"Castle Lite":32,"Gulder":8,"B/Stout":6,"Desperado":16,"Farouz":6,"Smiroff":9,"Water":43,"Trophy":11,"Hineken":9,"Malt":24,"Hollandia Yoghurt 1 ltr":3,"Puppy biig":4,"fanta":10,"Coke pet 50cl":9,"Predator":9,"Action per 20cl":18,"jekomo":23,"Monster":12},"bank":125000,"cash":0,"mStock":0,"mAcct":0,"debts":[["room 7",4500],["guest",4800]],"mDebts":[]},"2026-10-21":{"stock":{"G/BERG":36,"Castle Lite":30,"Gulder":8,"B/Stout":6,"Desperado":14,"Farouz":5,"Smiroff":8,"Water":35,"Trophy":2,"Hineken":8,"Malt":20,"Hollandia Yoghurt 1 ltr":2,"Puppy biig":4,"fanta":9,"Coke pet 50cl":8,"Predator":9,"Action per 20cl":16,"jekomo":23,"Monster":12},"bank":162000,"cash":0,"mStock":0,"mAcct":0,"debts":[["room 7",4500],["guest",4800]],"mDebts":[]},"2026-10-22":{"stock":{"G/BERG":28,"Castle Lite":20,"Gulder":6,"B/Stout":5,"Desperado":10,"Farouz":4,"Smiroff":8,"Water":25,"Trophy":0,"Hineken":8,"Malt":19,"Hollandia Yoghurt 1 ltr":2,"Puppy biig":4,"fanta":8,"Coke pet 50cl":8,"Predator":8,"Action per 20cl":12,"jekomo":23,"Monster":12},"bank":206200,"cash":0,"mStock":0,"mAcct":0,"debts":[["room 7",4500],["guest",4800]],"mDebts":[]},"2026-10-23":{"stock":{"G/BERG":21,"Castle Lite":5,"Gulder":2,"B/Stout":2,"Desperado":4,"Farouz":0,"Smiroff":7,"Water":17,"Trophy":0,"Hineken":8,"Malt":15,"Hollandia Yoghurt 1 ltr":2,"Puppy biig":4,"fanta":7,"Coke pet 50cl":8,"Predator":8,"Action per 20cl":11,"jekomo":22,"Monster":12,"baron":4},"bank":275900,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-24":{"stock":{"G/BERG":52,"Castle Lite":32,"Gulder":14,"B/Stout":13,"Desperado":3,"Farouz":23,"Smiroff":7,"Water":56,"Trophy":12,"Hineken":8,"Malt":13,"small smiroff":24,"Hollandia Yoghurt 1 ltr":12,"Puppy biig":4,"fanta":4,"Coke pet 50cl":6,"Predator":13,"Action per 20cl":10,"jekomo":22,"Monster":12,"baron":9},"bank":118000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-25":{"stock":{"G/BERG":37,"Castle Lite":26,"Gulder":14,"B/Stout":13,"Desperado":0,"Farouz":19,"Smiroff":7,"Water":47,"Trophy":10,"Hineken":8,"Malt":9,"small smiroff":24,"Hollandia Yoghurt 1 ltr":12,"Puppy biig":4,"fanta":2,"Coke pet 50cl":5,"Predator":13,"Action per 20cl":9,"jekomo":22,"Monster":12,"baron":7},"bank":172000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-26":{"stock":{"G/BERG":23,"Castle Lite":18,"Gulder":14,"B/Stout":11,"Desperado":0,"Farouz":16,"Smiroff":7,"Water":41,"Trophy":8,"Hineken":8,"Malt":9,"small smiroff":24,"Hollandia Yoghurt 1 ltr":12,"Puppy biig":4,"fanta":2,"Coke pet 50cl":4,"Predator":11,"Action per 20cl":4,"jekomo":22,"Monster":12,"baron":6},"bank":218200,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-27":{"stock":{"G/BERG":14,"Castle Lite":10,"Gulder":14,"B/Stout":8,"Desperado":0,"Farouz":12,"Smiroff":6,"Water":32,"Trophy":5,"Hineken":8,"Malt":7,"small smiroff":24,"Hollandia Yoghurt 1 ltr":12,"Puppy biig":4,"fanta":2,"Coke pet 50cl":4,"Predator":11,"Action per 20cl":0,"jekomo":21,"Monster":11,"baron":4},"bank":272800,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-28":{"stock":{"G/BERG":4,"Castle Lite":0,"Gulder":14,"B/Stout":4,"Desperado":0,"Farouz":8,"Smiroff":5,"Water":18,"Trophy":0,"Hineken":7,"Malt":6,"small smiroff":24,"Hollandia Yoghurt 1 ltr":12,"Puppy biig":10,"fanta":11,"Coke pet 50cl":14,"Predator":10,"Action per 20cl":22,"jekomo":21,"Monster":11,"baron":3},"bank":332400,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-29":{"stock":{"G/BERG":43,"Castle Lite":41,"Gulder":12,"B/Stout":16,"Desperado":18,"Farouz":25,"Smiroff":4,"Water":57,"Trophy":0,"Hineken":7,"Malt":28,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":10,"fanta":11,"Coke pet 50cl":14,"Predator":10,"Action per 20cl":14,"jekomo":21,"Monster":11,"baron":8},"bank":155000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-30":{"stock":{"G/BERG":36,"Castle Lite":31,"Gulder":10,"B/Stout":14,"Desperado":11,"Farouz":24,"Smiroff":3,"Water":40,"Trophy":0,"Hineken":3,"Malt":24,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":9,"fanta":10,"Coke pet 50cl":10,"Predator":10,"Action per 20cl":10,"jekomo":20,"Monster":11,"baron":5},"bank":232000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-10-31":{"stock":{"G/BERG":28,"Castle Lite":22,"Gulder":10,"B/Stout":14,"Desperado":11,"Farouz":19,"Smiroff":0,"Water":34,"Trophy":0,"Hineken":2,"Malt":18,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":8,"fanta":9,"Coke pet 50cl":9,"Predator":14,"Action per 20cl":4,"jekomo":20,"Monster":11,"baron":3},"bank":285000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-11-01":{"stock":{"G/BERG":19,"Castle Lite":11,"Gulder":9,"B/Stout":14,"Desperado":10,"Farouz":15,"Smiroff":0,"Water":24,"Trophy":0,"Hineken":2,"Malt":17,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":7,"fanta":8,"Coke pet 50cl":9,"Predator":13,"Action per 20cl":1,"jekomo":20,"Monster":11,"baron":2},"bank":332000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-11-02":{"stock":{"G/BERG":15,"Castle Lite":8,"Gulder":9,"B/Stout":13,"Desperado":6,"Farouz":9,"Smiroff":0,"Water":14,"Trophy":0,"Hineken":2,"Malt":17,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":7,"fanta":6,"Coke pet 50cl":7,"Predator":13,"Action per 20cl":0,"jekomo":19,"Monster":11,"baron":1},"bank":369000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-11-03":{"stock":{"G/BERG":46,"Castle Lite":37,"Gulder":9,"B/Stout":11,"Desperado":24,"Farouz":31,"Smiroff":0,"Water":9,"Trophy":9,"Hineken":14,"Malt":16,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":7,"fanta":5,"Coke pet 50cl":6,"Predator":12,"Action per 20cl":23,"jekomo":19,"Monster":11,"baron":7},"bank":207000,"cash":0,"mStock":0,"mAcct":0,"debts":[["forward baance",4500],["customer",4800]],"mDebts":[]},"2026-11-04":{"stock":{"G/BERG":35,"Castle Lite":31,"Gulder":7,"B/Stout":10,"Desperado":19,"Farouz":27,"Smiroff":0,"Water":114,"Trophy":7,"Hineken":14,"Malt":13,"small smiroff":24,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":7,"fanta":5,"Coke pet 50cl":6,"Predator":12,"Action per 20cl":19,"jekomo":19,"Monster":11,"baron":6},"bank":260000,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-05":{"stock":{"G/BERG":31,"Castle Lite":23,"Gulder":7,"B/Stout":10,"Desperado":13,"Farouz":25,"Smiroff":0,"Water":110,"Trophy":7,"Hineken":14,"Malt":10,"small smiroff":22,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":7,"fanta":5,"Coke pet 50cl":6,"Predator":12,"Action per 20cl":18,"jekomo":18,"Monster":11,"baron":4},"bank":331000,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-06":{"stock":{"G/BERG":25,"Castle Lite":9,"Gulder":3,"B/Stout":8,"Desperado":6,"Farouz":24,"Smiroff":0,"Water":100,"Trophy":6,"Hineken":11,"Malt":10,"small smiroff":19,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":7,"fanta":5,"Coke pet 50cl":3,"Predator":11,"Action per 20cl":16,"jekomo":17,"Monster":11,"baron":2},"bank":374000,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-07":{"stock":{"G/BERG":20,"Castle Lite":0,"Gulder":0,"B/Stout":5,"Desperado":4,"Farouz":22,"Smiroff":0,"Water":90,"Trophy":5,"Hineken":11,"Malt":8,"small smiroff":19,"Hollandia Yoghurt 1 ltr":8,"Puppy biig":7,"fanta":4,"Coke pet 50cl":2,"Predator":11,"Action per 20cl":13,"jekomo":14,"Monster":11,"baron":7},"bank":402710,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-08":{"stock":{"G/BERG":14,"Castle Lite":0,"Gulder":0,"B/Stout":1,"Desperado":1,"Farouz":18,"Smiroff":0,"Water":79,"Trophy":3,"Hineken":9,"Malt":6,"small smiroff":18,"Hollandia Yoghurt 1 ltr":8,"Puppy biig":6,"fanta":4,"Coke pet 50cl":2,"Predator":11,"Action per 20cl":11,"jekomo":13,"Monster":11,"baron":5},"bank":445000,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-09":{"stock":{"G/BERG":40,"Castle Lite":58,"Gulder":9,"B/Stout":13,"Desperado":17,"Farouz":15,"Smiroff":0,"Water":76,"Trophy":14,"Hineken":9,"Malt":27,"small smiroff":18,"Hollandia Yoghurt 1 ltr":8,"Puppy biig":6,"fanta":16,"Coke pet 50cl":12,"Predator":11,"Action per 20cl":9,"jekomo":13,"Monster":11,"baron":10},"bank":484300,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-10":{"stock":{"G/BERG":38,"Castle Lite":52,"Gulder":6,"B/Stout":13,"Desperado":15,"Farouz":13,"Smiroff":0,"Water":75,"Trophy":14,"Hineken":9,"Malt":26,"small smiroff":17,"Hollandia Yoghurt 1 ltr":8,"Puppy biig":6,"fanta":16,"Coke pet 50cl":12,"Predator":11,"Action per 20cl":6,"jekomo":13,"Monster":11,"baron":9},"bank":512700,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-11":{"stock":{"G/BERG":38,"Castle Lite":44,"Gulder":6,"B/Stout":11,"Desperado":7,"Farouz":10,"Smiroff":0,"Water":70,"Trophy":12,"Hineken":9,"Malt":23,"small smiroff":15,"Hollandia Yoghurt 1 ltr":7,"Puppy biig":6,"fanta":16,"Coke pet 50cl":12,"Predator":11,"Action per 20cl":4,"jekomo":13,"Monster":11,"baron":8},"bank":361000,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-12":{"stock":{"G/BERG":38,"Castle Lite":41,"Gulder":6,"B/Stout":10,"Desperado":7,"Farouz":8,"Smiroff":0,"Water":57,"Trophy":12,"Hineken":9,"Malt":23,"small smiroff":15,"Hollandia Yoghurt 1 ltr":7,"Puppy biig":6,"fanta":16,"Coke pet 50cl":12,"Predator":11,"Action per 20cl":2,"jekomo":13,"Monster":11,"baron":7},"bank":391000,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-13":{"stock":{"G/BERG":18,"Castle Lite":27,"Gulder":6,"B/Stout":7,"Desperado":2,"Farouz":1,"Smiroff":0,"Water":37,"Trophy":9,"Hineken":7,"Malt":18,"small smiroff":9,"Hollandia Yoghurt 1 ltr":7,"Puppy biig":6,"fanta":15,"Coke pet 50cl":11,"Predator":10,"Action per 20cl":0,"jekomo":12,"Monster":11,"baron":5},"bank":487400,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-14":{"stock":{"G/BERG":98,"Castle Lite":113,"Gulder":14,"B/Stout":7,"Desperado":18,"Farouz":21,"Smiroff":12,"Water":16,"Trophy":19,"Hineken":6,"Malt":15,"small smiroff":9,"Hollandia Yoghurt 1 ltr":7,"Puppy biig":6,"fanta":13,"Coke pet 50cl":11,"Predator":9,"Action per 20cl":21,"jekomo":12,"Monster":11,"baron":10},"bank":278058,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-15":{"stock":{"G/BERG":93,"Castle Lite":104,"Gulder":14,"B/Stout":7,"Desperado":16,"Farouz":19,"Smiroff":12,"Water":129,"Trophy":17,"Hineken":6,"Malt":14,"small smiroff":7,"Hollandia Yoghurt 1 ltr":6,"Puppy biig":6,"fanta":13,"Coke pet 50cl":9,"Predator":8,"Action per 20cl":19,"jekomo":12,"Monster":11,"baron":9},"bank":317058,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-16":{"stock":{"G/BERG":79,"Castle Lite":96,"Gulder":7,"B/Stout":6,"Desperado":9,"Farouz":17,"Smiroff":11,"Water":117,"Trophy":14,"Hineken":6,"Malt":9,"small smiroff":6,"Hollandia Yoghurt 1 ltr":6,"Puppy biig":6,"fanta":11,"Coke pet 50cl":7,"Predator":8,"Action per 20cl":16,"jekomo":12,"Monster":11,"baron":7},"bank":395758,"cash":0,"mStock":0,"mAcct":0,"debts":[["oppressor",4500],["customer",4800]],"mDebts":[]},"2026-11-17":{"stock":{"G/BERG":71,"Castle Lite":81,"Gulder":0,"B/Stout":6,"Desperado":2,"Farouz":15,"Smiroff":11,"Water":109,"Trophy":13,"Hineken":4,"Malt":4,"small smiroff":6,"Hollandia Yoghurt 1 ltr":6,"Puppy biig":6,"fanta":9,"Coke pet 50cl":5,"Predator":7,"Action per 20cl":12,"jekomo":11,"Monster":11,"baron":5},"bank":337000,"cash":0,"mStock":0,"mAcct":0,"debts":[["BABA",3300]],"mDebts":[]},"2026-11-18":{"stock":{"G/BERG":68,"Castle Lite":69,"Gulder":10,"B/Stout":4,"Desperado":19,"Farouz":13,"Smiroff":11,"Water":97,"Trophy":7,"Hineken":4,"Malt":1,"small smiroff":6,"Hollandia Yoghurt 1 ltr":6,"Puppy biig":6,"fanta":7,"Coke pet 50cl":5,"Predator":7,"Action per 20cl":10,"jekomo":11,"Monster":11,"baron":4},"bank":360000,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",-10000],["BABA",3300]],"mDebts":[]},"2026-11-19":{"stock":{"G/BERG":67,"Castle Lite":65,"Gulder":19,"B/Stout":14,"Desperado":34,"Farouz":11,"Smiroff":23,"Water":86,"Trophy":4,"Hineken":13,"Malt":23,"small smiroff":6,"Hollandia Yoghurt 1 ltr":6,"Puppy biig":6,"fanta":17,"Coke pet 50cl":17,"Predator":7,"Action per 20cl":5,"jekomo":11,"Monster":11,"baron":10},"bank":265000,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",4700],["BABA",2400]],"mDebts":[]},"2026-11-20":{"stock":{"G/BERG":58,"Castle Lite":42,"Gulder":16,"B/Stout":14,"Desperado":23,"Farouz":10,"Smiroff":23,"Water":71,"Trophy":4,"Hineken":12,"Malt":23,"small smiroff":1,"Hollandia Yoghurt 1 ltr":5,"Puppy biig":6,"fanta":15,"Coke pet 50cl":15,"Predator":5,"Action per 20cl":3,"jekomo":11,"Monster":11,"baron":9},"bank":355000,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",9400],["BABA",2400]],"mDebts":[]},"2026-11-21":{"stock":{"G/BERG":52,"Castle Lite":36,"Gulder":15,"B/Stout":11,"Desperado":17,"Farouz":8,"Smiroff":23,"Water":54,"Trophy":2,"Hineken":12,"Malt":23,"small smiroff":1,"Hollandia Yoghurt 1 ltr":4,"Puppy biig":6,"fanta":15,"Coke pet 50cl":13,"Predator":5,"Action per 20cl":3,"jekomo":11,"Monster":11,"baron":8},"bank":400000,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",9300],["shola",2400],["oppressor",2400],["Tunde",3000]],"mDebts":[]},"2026-11-22":{"stock":{"G/BERG":22,"Castle Lite":28,"Gulder":11,"B/Stout":1,"Desperado":6,"Farouz":0,"Smiroff":23,"Water":41,"Trophy":1,"Hineken":9,"Malt":17,"small smiroff":1,"Hollandia Yoghurt 1 ltr":2,"Puppy biig":4,"fanta":10,"Coke pet 50cl":11,"Predator":4,"Action per 20cl":0,"jekomo":11,"Monster":10,"baron":6},"bank":492000,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",26200],["shola",2400],["oppressor",2400],["Tunde",3000]],"mDebts":[]},"2026-11-23":{"stock":{"G/BERG":11,"Castle Lite":17,"Gulder":11,"B/Stout":0,"Desperado":1,"Farouz":19,"Smiroff":22,"Water":34,"Trophy":1,"Hineken":7,"Malt":14,"small smiroff":1,"Hollandia Yoghurt 1 ltr":1,"Puppy biig":4,"fanta":10,"Coke pet 50cl":11,"Predator":2,"Action per 20cl":21,"jekomo":10,"Monster":10,"baron":11},"bank":554300,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",22500],["shola",2400],["oppressor",5300],["Tunde",3000]],"mDebts":[]},"2026-11-24":{"stock":{"G/BERG":95,"Castle Lite":110,"Gulder":23,"B/Stout":12,"Desperado":39,"Farouz":12,"Smiroff":21,"Water":144,"Trophy":13,"Hineken":7,"Malt":34,"small smiroff":1,"Hollandia Yoghurt 1 ltr":1,"Puppy biig":4,"fanta":10,"Coke pet 50cl":11,"Predator":2,"Action per 20cl":18,"jekomo":10,"Monster":10,"baron":10,"origin Pet":22},"bank":237000,"cash":19500,"mStock":0,"mAcct":0,"debts":[["owoegebe",17800],["shola",2400],["oppressor",5300],["Tunde",3000]],"mDebts":[]},"2026-11-25":{"stock":{"G/BERG":86,"Castle Lite":101,"Gulder":21,"B/Stout":8,"Desperado":33,"Farouz":3,"Smiroff":19,"Water":132,"Trophy":13,"Hineken":6,"Malt":28,"small smiroff":1,"Hollandia Yoghurt 1 ltr":1,"Puppy biig":4,"fanta":10,"Coke pet 50cl":11,"Predator":1,"Action per 20cl":13,"jekomo":10,"Monster":10,"baron":9,"origin Pet":19},"bank":342299,"cash":19500,"mStock":0,"mAcct":0,"debts":[["owoegebe",6600],["shola",2400],["oppressor",5300],["Tunde",3000],["room 3",1300],["room 4",300]],"mDebts":[]},"2026-11-26":{"stock":{"G/BERG":78,"Castle Lite":77,"Gulder":16,"B/Stout":5,"Desperado":26,"Farouz":2,"Smiroff":19,"Water":123,"Trophy":13,"Hineken":4,"Malt":24,"small smiroff":1,"Hollandia Yoghurt 1 ltr":0,"Puppy biig":4,"fanta":9,"Coke pet 50cl":11,"Predator":1,"Action per 20cl":11,"jekomo":10,"Monster":10,"baron":8,"origin Pet":19},"bank":419225,"cash":5900,"mStock":0,"mAcct":0,"debts":[["owoegebe",9000],["shola",2400],["oppressor",2400],["Tunde",3000],["room 3",1300]],"mDebts":[]},"2026-11-27":{"stock":{"G/BERG":69,"Castle Lite":68,"Gulder":13,"B/Stout":9,"Desperado":21,"Farouz":22,"Smiroff":29,"Water":108,"Trophy":12,"Hineken":16,"Malt":21,"small smiroff":1,"Hollandia Yoghurt 1 ltr":0,"Puppy biig":4,"fanta":9,"Coke pet 50cl":10,"Predator":13,"Action per 20cl":9,"jekomo":9,"Monster":10,"baron":7,"origin Pet":17},"bank":396208,"cash":5900,"mStock":0,"mAcct":0,"debts":[["owoegebe",10000],["shola",2400],["oppressor",2400],["Tunde",3000],["aheed",5300]],"mDebts":[]},"2026-11-28":{"stock":{"G/BERG":53,"Castle Lite":58,"Gulder":11,"B/Stout":9,"Desperado":15,"Farouz":20,"Smiroff":29,"Water":84,"Trophy":11,"Hineken":16,"Malt":19,"small smiroff":0,"Hollandia Yoghurt 1 ltr":0,"Puppy biig":3,"fanta":9,"Coke pet 50cl":9,"Predator":13,"Action per 20cl":5,"jekomo":8,"Monster":10,"baron":6,"origin Pet":16},"bank":468000,"cash":0,"mStock":0,"mAcct":0,"debts":[["owoegebe",9300],["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300],["ARIXE",3000]],"mDebts":[]},"2026-11-29":{"stock":{"G/BERG":41,"Castle Lite":54,"Gulder":10,"B/Stout":5,"Desperado":13,"Farouz":19,"Smiroff":28,"Water":74,"Trophy":8,"Hineken":16,"Malt":17,"small smiroff":0,"Hollandia Yoghurt 1 ltr":0,"Puppy biig":3,"fanta":9,"Coke pet 50cl":9,"Predator":12,"Action per 20cl":5,"jekomo":8,"Monster":10,"baron":4,"origin Pet":14},"bank":519911,"cash":5200,"mStock":0,"mAcct":0,"debts":[["owoegebe",9300],["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300],["Hassan",1300]],"mDebts":[]},"2026-11-30":{"stock":{"G/BERG":31,"Castle Lite":44,"Gulder":10,"B/Stout":4,"Desperado":8,"Farouz":14,"Smiroff":28,"Water":67,"Trophy":8,"Hineken":15,"Malt":17,"small smiroff":0,"Hollandia Yoghurt 1 ltr":0,"Puppy biig":3,"fanta":8,"Coke pet 50cl":8,"Predator":0,"Action per 20cl":2,"jekomo":8,"Monster":10,"baron":2,"origin Pet":12},"bank":374621,"cash":13900,"mStock":0,"mAcct":0,"debts":[["owoegebe",12000],["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300]],"mDebts":[]},"2026-12-01":{"stock":{"G/BERG":26,"Castle Lite":33,"Gulder":10,"B/Stout":0,"Desperado":3,"Farouz":10,"Smiroff":28,"Water":56,"Trophy":8,"Hineken":15,"Malt":12,"small smiroff":0,"Hollandia Yoghurt 1 ltr":0,"Puppy biig":2,"fanta":7,"Coke pet 50cl":8,"Predator":0,"Action per 20cl":2,"jekomo":8,"Monster":10,"baron":0,"origin Pet":10},"bank":430031,"cash":14400,"mStock":0,"mAcct":0,"debts":[["owoegebe",12600],["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300],["Arike",1300],["baba",800]],"mDebts":[]},"2026-12-02":{"stock":{"G/BERG":64,"Castle Lite":76,"Gulder":34,"B/Stout":24,"Desperado":34,"Farouz":8,"Smiroff":28,"Water":42,"Trophy":20,"Hineken":11,"Malt":11,"small smiroff":0,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":1,"fanta":18,"Coke pet 50cl":19,"Predator":12,"Action per 20cl":24,"jekomo":8,"Monster":10,"baron":12,"origin Pet":9},"bank":245536,"cash":300,"mStock":0,"mAcct":0,"debts":[["owoegebe",1700],["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300],["Arike",7600],["baba",800]],"mDebts":[]},"2026-12-03":{"stock":{"G/BERG":57,"Castle Lite":68,"Gulder":34,"B/Stout":22,"Desperado":33,"Farouz":3,"Smiroff":27,"Water":37,"Trophy":16,"Hineken":11,"Malt":11,"small smiroff":0,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":1,"fanta":18,"Coke pet 50cl":19,"Predator":12,"Action per 20cl":22,"jekomo":8,"Monster":9,"baron":12,"origin Pet":4},"bank":284436,"cash":300,"mStock":0,"mAcct":0,"debts":[["owoegebe",4700],["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300],["Arike",7600],["baba",800],["understadning",1800]],"mDebts":[]},"2026-12-04":{"stock":{"G/BERG":49,"Castle Lite":53,"Gulder":34,"B/Stout":21,"Desperado":32,"Farouz":0,"Smiroff":27,"Water":27,"Trophy":16,"Hineken":9,"Malt":9,"small smiroff":0,"Hollandia Yoghurt 1 ltr":10,"Puppy biig":1,"fanta":15,"Coke pet 50cl":19,"Predator":12,"Action per 20cl":22,"jekomo":8,"Monster":9,"baron":11,"origin Pet":4},"bank":348060,"cash":300,"mStock":0,"mAcct":11000,"debts":[["shola",2400],["oppressor",6400],["Tunde",3000],["room 3",1400],["aheed",5300],["Arike",7600],["baba",800],["understadning",1800]],"mDebts":[]},"2026-12-05":{"stock":{"G/BERG":41,"Castle Lite":37,"Gulder":33,"B/Stout":18,"Desperado":11,"Farouz":0,"Smiroff":26,"Water":19,"Trophy":12,"Hineken":7,"Malt":6,"small smiroff":0,"Hollandia Yoghurt 1 ltr":8,"Puppy biig":0,"fanta":11,"Coke pet 50cl":19,"Predator":12,"Action per 20cl":21,"jekomo":8,"Monster":9,"baron":9,"origin Pet":4},"bank":445893,"cash":900,"mStock":0,"mAcct":23400,"debts":[["owoegebe",21200],["shola",2400],["oppressor",2400],["Tunde",3000],["room 3",1400],["aheed",5300],["Arike",7600],["baba",800]],"mDebts":[]}},"rooms":{"2026-11-30":{"bank":901537,"cash":0,"debts":[]},"2026-12-01":{"bank":379568,"cash":0,"debts":[]},"2026-12-02":{"bank":466560,"cash":0,"debts":[]},"2026-12-03":{"bank":290388,"cash":0,"debts":[]},"2026-12-04":{"bank":364296,"cash":13500,"debts":[]},"2026-12-05":{"bank":480244,"cash":13500,"debts":[]}}};
+const XD={"2026-10-20":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,8,0],"B/Stout":[0,2,0],"Desperado":[0,2,0],"Farouz":[0,1,0],"Water":[0,6,0],"Malt":[0,2,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"fanta":[0,1,0],"Predator":[0,1,0],"Action per 20cl":[0,1,0]},"cash":null,"bought":null,"actual":125000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["room 7",4500],["guest",4800]],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-21":{"bar":{"lines":{"G/BERG":[0,3,0],"Castle Lite":[0,2,0],"Desperado":[0,2,0],"Farouz":[0,1,0],"Smiroff":[0,1,0],"Water":[0,8,0],"Trophy":[0,9,0],"Hineken":[0,1,0],"Malt":[0,4,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"fanta":[0,1,0],"Coke pet 50cl":[0,1,0],"Action per 20cl":[0,2,0]},"cash":null,"bought":null,"actual":162000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-22":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,10,0],"Gulder":[0,2,0],"B/Stout":[0,1,0],"Desperado":[0,4,0],"Farouz":[0,1,0],"Water":[0,10,0],"Trophy":[0,2,0],"Malt":[0,1,0],"fanta":[0,1,0],"Predator":[0,1,0],"Action per 20cl":[0,4,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-23":{"bar":{"lines":{"G/BERG":[0,7,0],"Castle Lite":[0,15,0],"Gulder":[0,4,0],"B/Stout":[0,3,0],"Desperado":[0,6,0],"Farouz":[0,4,0],"Smiroff":[0,1,0],"Water":[0,8,0],"Malt":[0,4,0],"fanta":[0,1,0],"Action per 20cl":[0,1,0],"jekomo":[0,1,0],"baron":[1,2,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-24":{"bar":{"lines":{"G/BERG":[3,5,0],"Castle Lite":[3,9,0],"Gulder":[1,0,0],"B/Stout":[1,1,0],"Desperado":[0,1,0],"Farouz":[1,1,0],"Water":[4,9,0],"Trophy":[1,0,0],"Malt":[0,2,0],"small smiroff":[1,0,0],"Hollandia Yoghurt 1 ltr":[1,0,0],"fanta":[0,3,0],"Coke pet 50cl":[0,2,0],"Predator":[0,1,0],"Action per 20cl":[0,1,0],"baron":[1,1,0]},"cash":null,"bought":null,"actual":118000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-25":{"bar":{"lines":{"G/BERG":[0,15,0],"Castle Lite":[0,6,0],"Desperado":[0,3,0],"Farouz":[0,4,0],"Water":[0,9,0],"Trophy":[0,2,0],"Malt":[0,4,0],"fanta":[0,2,0],"Coke pet 50cl":[0,1,0],"Action per 20cl":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":172000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-26":{"bar":{"lines":{"G/BERG":[0,14,0],"Castle Lite":[0,8,0],"B/Stout":[0,1,1],"Farouz":[0,3,0],"Water":[0,6,0],"Trophy":[0,2,0],"Coke pet 50cl":[0,1,0],"Predator":[0,2,0],"Action per 20cl":[0,5,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-27":{"bar":{"lines":{"G/BERG":[0,9,0],"Castle Lite":[0,8,0],"B/Stout":[0,3,0],"Farouz":[0,4,0],"Smiroff":[0,1,0],"Water":[0,9,0],"Trophy":[0,3,0],"Malt":[0,2,0],"Action per 20cl":[0,4,0],"jekomo":[0,1,0],"Monster":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-28":{"bar":{"lines":{"G/BERG":[0,10,0],"Castle Lite":[0,10,0],"B/Stout":[0,4,0],"Farouz":[0,4,0],"Smiroff":[0,1,0],"Water":[0,14,0],"Trophy":[0,5,0],"Hineken":[0,1,0],"Malt":[0,1,0],"Puppy biig":[1,0,0],"fanta":[1,3,0],"Coke pet 50cl":[1,2,0],"Predator":[0,1,0],"Action per 20cl":[2,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-29":{"bar":{"lines":{"G/BERG":[4,9,0],"Castle Lite":[4,7,0],"Gulder":[0,2,0],"B/Stout":[1,0,0],"Desperado":[1,2,0],"Farouz":[1,7,0],"Smiroff":[0,1,0],"Water":[4,9,0],"Malt":[1,2,0],"Hollandia Yoghurt 1 ltr":[0,2,0],"Action per 20cl":[0,8,0],"baron":[1,1,0]},"cash":null,"bought":null,"actual":155000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-30":{"bar":{"lines":{"G/BERG":[0,7,0],"Castle Lite":[0,10,0],"Gulder":[0,2,0],"B/Stout":[0,2,0],"Desperado":[0,7,0],"Farouz":[0,1,0],"Smiroff":[0,1,0],"Water":[0,17,0],"Hineken":[0,4,0],"Malt":[0,4,0],"Puppy biig":[0,1,0],"fanta":[0,1,0],"Coke pet 50cl":[0,4,0],"Action per 20cl":[0,4,0],"jekomo":[0,1,0],"baron":[0,3,0]},"cash":null,"bought":null,"actual":232000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-10-31":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,9,0],"Farouz":[0,5,0],"Smiroff":[0,3,0],"Water":[0,6,0],"Hineken":[0,1,0],"Malt":[0,6,0],"Puppy biig":[0,1,0],"fanta":[0,1,0],"Coke pet 50cl":[0,1,0],"Predator":[0,2,0],"Action per 20cl":[0,6,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":285000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-01":{"bar":{"lines":{"G/BERG":[0,9,0],"Castle Lite":[0,11,0],"Gulder":[0,1,0],"Desperado":[0,1,0],"Farouz":[0,4,0],"Water":[0,10,0],"Malt":[0,1,0],"Puppy biig":[0,1,0],"fanta":[0,1,0],"Predator":[0,1,0],"Action per 20cl":[0,3,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":332000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-02":{"bar":{"lines":{"G/BERG":[0,4,0],"Castle Lite":[0,3,0],"B/Stout":[0,0,1],"Desperado":[0,4,0],"Farouz":[0,6,0],"Water":[0,10,0],"fanta":[0,2,0],"Coke pet 50cl":[0,2,0],"Action per 20cl":[0,1,0],"jekomo":[0,1,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":369000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-03":{"bar":{"lines":{"G/BERG":[3,5,0],"Castle Lite":[3,7,0],"B/Stout":[0,2,0],"Desperado":[1,2,0],"Farouz":[1,1,1],"Water":[0,5,0],"Trophy":[1,3,0],"Hineken":[1,0,0],"Malt":[0,1,0],"fanta":[0,1,0],"Coke pet 50cl":[0,1,0],"Predator":[0,1,0],"Action per 20cl":[1,1,0],"baron":[1,0,0]},"cash":null,"bought":null,"actual":207000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-04":{"bar":{"lines":{"G/BERG":[0,11,0],"Castle Lite":[0,6,0],"Gulder":[0,2,0],"B/Stout":[0,1,0],"Desperado":[0,5,0],"Farouz":[0,4,0],"Water":[10,15,0],"Trophy":[0,2,0],"Malt":[0,3,0],"Action per 20cl":[0,4,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":260000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-05":{"bar":{"lines":{"G/BERG":[0,4,0],"Castle Lite":[0,8,0],"Desperado":[0,6,0],"Farouz":[0,2,0],"Water":[0,4,0],"Malt":[0,3,0],"small smiroff":[0,2,0],"Action per 20cl":[0,1,0],"jekomo":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":331000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-06":{"bar":{"lines":{"G/BERG":[0,6,0],"Castle Lite":[0,14,0],"Gulder":[0,4,0],"B/Stout":[0,2,0],"Desperado":[0,7,0],"Farouz":[0,1,0],"Water":[0,10,0],"Trophy":[0,1,0],"Hineken":[0,3,0],"small smiroff":[0,3,0],"Coke pet 50cl":[0,3,0],"Predator":[0,1,0],"Action per 20cl":[0,2,0],"jekomo":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":374000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-07":{"bar":{"lines":{"G/BERG":[0,5,0],"Castle Lite":[0,9,0],"Gulder":[0,3,0],"B/Stout":[0,3,0],"Desperado":[0,2,0],"Farouz":[0,2,0],"Water":[0,10,0],"Trophy":[0,1,0],"Malt":[0,2,0],"Hollandia Yoghurt 1 ltr":[0,2,0],"fanta":[0,1,0],"Coke pet 50cl":[0,1,0],"Action per 20cl":[0,3,0],"jekomo":[0,3,0],"baron":[1,1,0]},"cash":null,"bought":null,"actual":402710,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-08":{"bar":{"lines":{"G/BERG":[0,6,0],"B/Stout":[0,4,0],"Desperado":[0,3,0],"Farouz":[0,4,0],"Water":[0,11,0],"Trophy":[0,2,0],"Hineken":[0,2,0],"Malt":[0,2,0],"small smiroff":[0,1,0],"Puppy biig":[0,1,0],"Action per 20cl":[0,2,0],"jekomo":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":445000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-09":{"bar":{"lines":{"G/BERG":[3,10,0],"Castle Lite":[5,2,0],"Gulder":[1,3,0],"B/Stout":[1,0,0],"Desperado":[1,4,0],"Farouz":[0,3,0],"Water":[0,3,0],"Trophy":[1,1,0],"Malt":[1,3,0],"fanta":[1,0,0],"Coke pet 50cl":[1,2,0],"Action per 20cl":[0,2,0],"baron":[1,1,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-10":{"bar":{"lines":{"G/BERG":[0,2,0],"Castle Lite":[0,6,0],"Gulder":[0,3,0],"Desperado":[0,2,0],"Farouz":[0,2,0],"Water":[0,1,0],"Malt":[0,1,0],"small smiroff":[0,1,0],"Action per 20cl":[0,3,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-11":{"bar":{"lines":{"Castle Lite":[0,8,0],"B/Stout":[0,1,1],"Desperado":[0,8,0],"Farouz":[0,3,0],"Water":[0,5,0],"Trophy":[0,2,0],"Malt":[0,3,0],"small smiroff":[0,2,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"Action per 20cl":[0,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":361000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-12":{"bar":{"lines":{"Castle Lite":[0,3,0],"B/Stout":[0,1,0],"Farouz":[0,2,0],"Water":[0,13,0],"Action per 20cl":[0,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":391000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-13":{"bar":{"lines":{"G/BERG":[0,20,0],"Castle Lite":[0,14,0],"B/Stout":[0,3,0],"Desperado":[0,5,0],"Farouz":[0,7,0],"Water":[0,20,0],"Trophy":[0,3,0],"Hineken":[0,2,0],"Malt":[0,5,0],"small smiroff":[0,6,0],"fanta":[0,1,0],"Coke pet 50cl":[0,1,0],"Predator":[0,1,0],"Action per 20cl":[0,2,0],"jekomo":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-14":{"bar":{"lines":{"G/BERG":[7,4,0],"Castle Lite":[8,10,0],"Gulder":[1,4,0],"Desperado":[1,4,0],"Farouz":[1,4,0],"Smiroff":[1,0,0],"Water":[0,21,0],"Trophy":[1,2,0],"Hineken":[0,1,0],"Malt":[0,3,0],"fanta":[0,2,0],"Predator":[0,1,0],"Action per 20cl":[1,3,0],"baron":[1,1,0]},"cash":null,"bought":null,"actual":278058,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-15":{"bar":{"lines":{"G/BERG":[0,5,0],"Castle Lite":[0,9,0],"Desperado":[0,2,0],"Farouz":[0,2,0],"Water":[10,7,0],"Trophy":[0,2,0],"Malt":[0,1,0],"small smiroff":[0,2,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"Coke pet 50cl":[0,2,0],"Predator":[0,1,0],"Action per 20cl":[0,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-16":{"bar":{"lines":{"G/BERG":[0,13,1],"Castle Lite":[0,8,0],"Gulder":[0,7,0],"B/Stout":[0,1,0],"Desperado":[0,7,0],"Farouz":[0,2,0],"Smiroff":[0,1,0],"Water":[0,12,0],"Trophy":[0,3,0],"Malt":[0,5,0],"small smiroff":[0,1,0],"fanta":[0,2,0],"Coke pet 50cl":[0,2,0],"Action per 20cl":[0,3,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-17":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,15,0],"Gulder":[0,7,0],"Desperado":[0,7,0],"Farouz":[0,2,0],"Water":[0,8,0],"Trophy":[0,1,0],"Hineken":[0,2,0],"Malt":[0,5,0],"fanta":[0,2,0],"Coke pet 50cl":[0,2,0],"Predator":[0,1,0],"Action per 20cl":[0,4,0],"jekomo":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":337000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["BABA",3300]],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-18":{"bar":{"lines":{"G/BERG":[0,3,0],"Castle Lite":[0,12,0],"Gulder":[1,2,0],"B/Stout":[0,2,0],"Desperado":[1,3,0],"Farouz":[0,2,0],"Water":[0,12,0],"Trophy":[0,6,0],"Malt":[0,3,0],"fanta":[0,2,0],"Action per 20cl":[0,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":360000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[["owoegebe",10000]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-19":{"bar":{"lines":{"G/BERG":[0,1,0],"Castle Lite":[0,4,0],"Gulder":[1,3,0],"B/Stout":[1,2,0],"Desperado":[1,5,0],"Farouz":[0,2,0],"Smiroff":[1,0,0],"Water":[0,11,0],"Trophy":[0,3,0],"Hineken":[1,3,0],"Malt":[1,2,0],"fanta":[1,2,0],"Coke pet 50cl":[1,0,0],"Action per 20cl":[0,5,0],"baron":[1,0,0]},"cash":null,"bought":null,"actual":265000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-20":{"bar":{"lines":{"G/BERG":[0,9,0],"Castle Lite":[0,23,0],"Gulder":[0,3,0],"Desperado":[0,11,0],"Farouz":[0,1,0],"Water":[0,15,0],"Hineken":[0,1,0],"small smiroff":[0,5,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"fanta":[0,2,0],"Coke pet 50cl":[0,2,0],"Predator":[0,2,0],"Action per 20cl":[0,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":355000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-21":{"bar":{"lines":{"G/BERG":[0,6,0],"Castle Lite":[0,6,0],"Gulder":[0,1,0],"B/Stout":[0,3,0],"Desperado":[0,6,0],"Farouz":[0,2,0],"Water":[0,17,0],"Trophy":[0,2,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"Coke pet 50cl":[0,2,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":400000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["Tunde",3000]],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-22":{"bar":{"lines":{"G/BERG":[0,29,1],"Castle Lite":[0,8,0],"Gulder":[0,4,0],"B/Stout":[0,10,0],"Desperado":[0,11,0],"Farouz":[0,8,0],"Water":[0,13,0],"Trophy":[0,1,0],"Hineken":[0,3,0],"Malt":[0,6,0],"Hollandia Yoghurt 1 ltr":[0,2,0],"Puppy biig":[0,2,0],"fanta":[0,5,0],"Coke pet 50cl":[0,2,0],"Predator":[0,1,0],"Action per 20cl":[0,3,0],"Monster":[0,1,0],"baron":[0,2,0]},"cash":null,"bought":null,"actual":492000,"override":null,"banked":null,"count":null,"expBank":24000,"expCash":null,"dn":[["owoegebe",16900]],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-23":{"bar":{"lines":{"G/BERG":[0,11,0],"Castle Lite":[0,11,0],"B/Stout":[0,1,0],"Desperado":[0,5,0],"Farouz":[1,5,0],"Smiroff":[0,1,0],"Water":[0,7,0],"Hineken":[0,2,0],"Malt":[0,3,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"Predator":[0,2,0],"Action per 20cl":[1,3,0],"jekomo":[0,1,0],"baron":[1,1,0]},"cash":null,"bought":null,"actual":null,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",11300],["oppressor",2900]],"dp":[["owoegebe",15000]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-24":{"bar":{"lines":{"G/BERG":[7,0,0],"Castle Lite":[8,3,0],"Gulder":[1,0,0],"B/Stout":[1,0,0],"Desperado":[2,2,0],"Farouz":[0,7,0],"Smiroff":[0,1,0],"Water":[10,10,0],"Trophy":[1,0,0],"Malt":[1,4,0],"Action per 20cl":[0,3,0],"baron":[0,1,0],"origin Pet":[1,2,0]},"cash":19500,"bought":null,"actual":237000,"override":null,"banked":null,"count":19500,"expBank":null,"expCash":null,"dn":[["owoegebe",10000]],"dp":[["owoegebe",14700]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-25":{"bar":{"lines":{"G/BERG":[0,9,0],"Castle Lite":[0,9,0],"Gulder":[0,2,0],"B/Stout":[0,4,0],"Desperado":[0,6,0],"Farouz":[0,9,0],"Smiroff":[0,2,0],"Water":[0,12,0],"Hineken":[0,1,0],"Malt":[0,6,0],"Predator":[0,1,0],"Action per 20cl":[0,5,0],"baron":[0,1,0],"origin Pet":[0,3,0]},"cash":null,"bought":null,"actual":342299,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",5800],["room 3",1300],["room 4",300]],"dp":[["owoegebe",17000]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-26":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,24,0],"Gulder":[0,5,0],"B/Stout":[0,3,0],"Desperado":[0,7,0],"Farouz":[0,1,0],"Water":[0,9,0],"Hineken":[0,2,0],"Malt":[0,4,0],"Hollandia Yoghurt 1 ltr":[0,1,0],"fanta":[0,1,0],"Action per 20cl":[0,2,0],"baron":[0,1,0]},"cash":5900,"bought":null,"actual":419225,"override":null,"banked":null,"count":5900,"expBank":null,"expCash":null,"dn":[["owoegebe",8300]],"dp":[["owoegebe",5900],["oppressor",2900],["room 4",300]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-27":{"bar":{"lines":{"G/BERG":[0,9,0],"Castle Lite":[0,9,0],"Gulder":[0,3,0],"B/Stout":[1,8,0],"Desperado":[0,5,0],"Farouz":[1,4,0],"Smiroff":[1,2,0],"Water":[0,15,0],"Trophy":[0,1,0],"Hineken":[1,0,0],"Malt":[0,3,0],"Coke pet 50cl":[0,1,0],"Predator":[1,0,0],"Action per 20cl":[0,2,0],"jekomo":[0,1,0],"baron":[0,1,0],"origin Pet":[0,2,0]},"cash":null,"bought":null,"actual":396208,"override":312000,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",10000],["aheed",5300]],"dp":[["owoegebe",9000],["room 3",1300]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-28":{"bar":{"lines":{"G/BERG":[0,16,0],"Castle Lite":[0,10,0],"Gulder":[0,2,0],"Desperado":[0,6,0],"Farouz":[0,2,0],"Water":[0,24,0],"Trophy":[0,1,0],"Malt":[0,2,0],"small smiroff":[0,1,0],"Puppy biig":[0,1,0],"Coke pet 50cl":[0,1,0],"Action per 20cl":[0,4,0],"jekomo":[0,1,0],"baron":[0,1,0],"origin Pet":[0,1,0]},"cash":null,"bought":null,"actual":468000,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",9300],["oppressor",4000],["room 3",1400],["ARIXE",3000]],"dp":[["owoegebe",10000]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-29":{"bar":{"lines":{"G/BERG":[0,12,0],"Castle Lite":[0,4,0],"Gulder":[0,1,0],"B/Stout":[0,4,0],"Desperado":[0,2,0],"Farouz":[0,1,0],"Smiroff":[0,1,0],"Water":[0,10,0],"Trophy":[0,3,0],"Malt":[0,2,0],"Predator":[0,1,0],"baron":[0,2,0],"origin Pet":[0,2,0]},"cash":5200,"bought":null,"actual":519911,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["Hassan",1300]],"dp":[["Arike",3000]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-11-30":{"bar":{"lines":{"G/BERG":[0,10,0],"Castle Lite":[0,10,0],"B/Stout":[0,1,0],"Desperado":[0,5,0],"Farouz":[0,5,0],"Water":[0,7,0],"Hineken":[0,1,0],"fanta":[0,1,0],"Coke pet 50cl":[0,1,0],"Predator":[0,0,12],"Action per 20cl":[0,3,0],"baron":[0,2,0],"origin Pet":[0,2,0]},"cash":8700,"bought":null,"actual":374621,"override":null,"banked":null,"count":null,"expBank":192000,"expCash":null,"dn":[["owoegebe",12000]],"dp":[["owoegebe",9300],["Hassan",1300]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]}},"2026-12-01":{"bar":{"lines":{"G/BERG":[0,5,0],"Castle Lite":[0,11,0],"B/Stout":[0,4,0],"Desperado":[0,5,0],"Farouz":[0,4,0],"Water":[0,11,0],"Malt":[0,5,0],"Puppy biig":[0,1,0],"fanta":[0,1,0],"baron":[0,2,0],"origin Pet":[0,2,0]},"cash":500,"bought":null,"actual":430031,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",600],["Arike",1300],["baba",800]],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]},"rooms":{"walkins":[["R1","Guest 1",13500,0,13500],["R2","Olamide",13500,0,13500],["R3","Tolu",13500,0,13500]],"rests":[],"pays":[],"debts":[],"exp":[["Other","Loan","Bank",420000],["Staff Pay","Nov Salary","Bank",142224.5]],"override":null,"banked":null,"actual":379568,"count":null,"oCash":null,"oTr":null}},"2026-12-02":{"bar":{"lines":{"G/BERG":[4,10,0],"Castle Lite":[4,5,0],"Gulder":[2,0,0],"B/Stout":[2,0,0],"Desperado":[2,9,0],"Farouz":[0,2,0],"Water":[0,14,0],"Trophy":[1,0,0],"Hineken":[0,4,0],"Malt":[0,1,0],"Hollandia Yoghurt 1 ltr":[1,0,0],"Puppy biig":[0,1,0],"fanta":[1,1,0],"Coke pet 50cl":[1,1,0],"Predator":[1,0,0],"Action per 20cl":[1,2,0],"baron":[2,0,0],"origin Pet":[0,1,0]},"cash":300,"bought":274400,"actual":245536,"override":null,"banked":14400,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",1700],["Arike",6300]],"dp":[["owoegebe",12600]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]},"rooms":{"walkins":[["R2","qudus",13500,0,13500],["R5","david",16500,0,16500],["R6","pappy",22500,0,22500],["R8","Damilare",16500,0,16500]],"rests":[["R4","guest x","","",5000,0,5000]],"pays":[],"debts":[],"exp":[["Electricity","","Bank",10200],["Diesel","","Bank",17020],["Other","vat","Bank",103]],"override":null,"banked":null,"actual":466560,"count":null,"oCash":null,"oTr":null}},"2026-12-03":{"bar":{"lines":{"G/BERG":[0,7,0],"Castle Lite":[0,8,0],"B/Stout":[0,2,0],"Desperado":[0,1,0],"Farouz":[0,5,0],"Smiroff":[0,1,0],"Water":[0,5,0],"Trophy":[0,4,0],"Action per 20cl":[0,2,0],"Monster":[0,1,0],"origin Pet":[0,5,0]},"cash":null,"bought":null,"actual":284436,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",3000],["understadning",1800]],"dp":[],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":null,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]},"rooms":{"walkins":[["R2","John",13500,0,13500],["R3","Korede",13500,0,13500]],"rests":[["R1","Tayo","","",6500,0,6500],["R10","Timi","","",5000,0,5000]],"pays":[],"debts":[],"exp":[["Other","fans X 3","Bank",200000],[null,"Money sent to bar","Bank",14400]],"override":null,"banked":null,"actual":290388,"count":null,"oCash":null,"oTr":null}},"2026-12-04":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,15,0],"B/Stout":[0,1,0],"Desperado":[0,1,0],"Farouz":[0,3,0],"Water":[0,10,0],"Hineken":[0,2,0],"Malt":[0,2,0],"fanta":[0,3,0],"baron":[0,1,0]},"cash":null,"bought":null,"actual":348060,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[],"dp":[["owoegebe",4700]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":11000,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]},"rooms":{"walkins":[["R2","joshua",15000,0,15000],["R3","Akorede",13500,0,13500],["R4","joshua",13500,0,13500],["R5","Akin",22500,0,22500],["R6","Morenikan",10000,0,10000],["R7","Wisodm",13500,13500,0]],"rests":[],"pays":[],"debts":[],"exp":[],"override":null,"banked":null,"actual":364296,"count":null,"oCash":null,"oTr":null}},"2026-12-05":{"bar":{"lines":{"G/BERG":[0,8,0],"Castle Lite":[0,16,0],"Gulder":[0,1,0],"B/Stout":[0,3,0],"Desperado":[0,21,0],"Smiroff":[0,1,0],"Water":[0,8,0],"Trophy":[0,4,0],"Hineken":[0,2,0],"Malt":[0,3,0],"Hollandia Yoghurt 1 ltr":[0,2,0],"Puppy biig":[0,1,0],"fanta":[0,4,0],"Action per 20cl":[0,1,0],"baron":[0,2,0]},"cash":600,"bought":null,"actual":445893,"override":null,"banked":null,"count":null,"expBank":null,"expCash":null,"dn":[["owoegebe",21200]],"dp":[["oppressor",4000],["understadning",1800]],"meat":{"inQty":null,"soldQty":null,"spoilt":null,"sales":12400,"cash":null,"spendBank":null,"spendCash":null},"mn":[],"mp":[]},"rooms":{"walkins":[["R1","Taiwo",16500,0,16500],["R2","joshua",13500,0,13500],["R3","Praise",13500,0,13500],["R4","wisdom",13500,0,13500],["R5","Sakeem",16500,0,16500],["R7","leksode",16500,0,16500],["R8","Ola",16500,0,16500]],"rests":[],"pays":[],"debts":[],"exp":[],"override":null,"banked":null,"actual":480244,"count":null,"oCash":null,"oTr":null}}};
+function importXL(from){
+ let n=0;const pid=name=>(S.products.find(p=>p.name===name)||{}).id;
+ const mine=(arr,d,f)=>arr.some(x=>x.date===d&&x.src!=='excel'&&f(x));
+ const drop=(col,d,f)=>{S[col]=S[col].filter(x=>!(x.date===d&&x.src==='excel'&&f(x)))};
+ const has=o=>o&&o.src!=='excel'&&Object.keys(o).some(k=>k!=='src'&&o[k]!==''&&o[k]!=null&&!(k==='lines'&&!Object.keys(o.lines).length));
+ Object.keys(XD).sort().filter(d=>d>=from).forEach(d=>{const x=XD[d];
+  if(x.bar&&!has(S.bar[d])&&!mine(S.debts,d,y=>y.side!=='ROOMS'&&y.type!=='open')&&!mine(S.expenses,d,y=>y.account==='BAR')){const b=x.bar;n++;
+   const lines={};Object.entries(b.lines).forEach(([nm,[c,so,dm]])=>{const id=pid(nm);if(id)lines[id]={ctn:c,sold:so,dmg:dm}});
+   S.bar[d]={lines,cash:b.cash??'',bought:b.bought??'',src:'excel'};
+   S.meat[d]={...Object.fromEntries(Object.entries(b.meat).map(([k,v])=>[k,v??''])),src:'excel'};
+   S.close['BAR|'+d]={bankActual:b.actual??'',override:b.override??'',banked:b.banked??'',cashCount:b.count??'',src:'excel'};
+   drop('debts',d,y=>y.side!=='ROOMS'&&y.type!=='open');drop('expenses',d,y=>y.account==='BAR');
+   const db=(side,type,list)=>list.forEach(([nm,a])=>S.debts.push({id:uid('D'),date:d,side,name:nm,type,amount:a,method:'',src:'excel'}));
+   db('BAR','new',b.dn);db('BAR','paid',b.dp);db('MEAT','new',b.mn);db('MEAT','paid',b.mp);
+   if(b.expBank)S.expenses.push({id:uid('E'),date:d,account:'BAR',category:'Other',details:'Bar expenses (from Excel)',paid:'bank',amount:b.expBank,src:'excel'});
+   if(b.expCash)S.expenses.push({id:uid('E'),date:d,account:'BAR',category:'Other',details:'Bar expenses (from Excel)',paid:'cash',amount:b.expCash,src:'excel'});
+  }
+  const r=x.rooms;
+  if(r&&!mine(S.walkins,d,()=>1)&&!mine(S.rests,d,()=>1)&&!mine(S.expenses,d,y=>y.account==='ROOMS')&&!mine(S.debts,d,y=>y.side==='ROOMS'&&y.type!=='open')&&!has(S.close['ROOMS|'+d])){
+   ['walkins','rests','payments'].forEach(c=>drop(c,d,()=>1));drop('expenses',d,y=>y.account==='ROOMS');drop('debts',d,y=>y.side==='ROOMS'&&y.type!=='open');
+   r.walkins.forEach(([room,g,rate,c,t])=>S.walkins.push({id:uid('W'),date:d,room,guest:g,rate,cash:c,transfer:t,src:'excel'}));
+   r.rests.forEach(([room,g,ti,to,a,c,t])=>S.rests.push({id:uid('SR'),date:d,room,guest:g,tin:ti,tout:to,amount:a,cash:c,transfer:t,src:'excel'}));
+   r.pays.forEach(([bk,pc,pt,rc,rt])=>[[pc,'cash'],[pt,'transfer'],[-rc,'cash'],[-rt,'transfer']].forEach(([a,m])=>{if(a)S.payments.push({id:uid('PY'),date:d,booking:bk,method:m,amount:a,note:'From Excel',src:'excel'})}));
+   r.debts.forEach(([nm,nw,pc,pt])=>{if(nw)S.debts.push({id:uid('D'),date:d,side:'ROOMS',name:nm,type:'new',amount:nw,method:'',src:'excel'});if(pc)S.debts.push({id:uid('D'),date:d,side:'ROOMS',name:nm,type:'paid',amount:pc,method:'cash',src:'excel'});if(pt)S.debts.push({id:uid('D'),date:d,side:'ROOMS',name:nm,type:'paid',amount:pt,method:'transfer',src:'excel'})});
+   r.exp.forEach(([c,det,pb,a])=>S.expenses.push({id:uid('E'),date:d,account:'ROOMS',category:c||'Other',details:det,paid:String(pb).toLowerCase()==='bank'?'bank':'cash',amount:a,src:'excel'}));
+   S.close['ROOMS|'+d]={bankActual:r.actual??'',override:r.override??'',banked:r.banked??'',cashCount:r.count??'',otherCash:r.oCash??'',otherTransfer:r.oTr??'',src:'excel'};
+  }
+ });
+ S.xlDone=true;api.log('Loaded Excel day entries from '+from);api.persist();return n;
+}
+function moveStart(start){
+ const eve=add(start,-1),b=XL.bar[eve],r=XL.rooms[eve];
+ if(!b)return false;
+ const before={start:S.settings.start};
+ S.settings.start=start;
+ S.products.forEach(p=>{if(p.name in b.stock)p.open=N(b.stock[p.name])});
+ S.accounts.BAR.bank=b.bank;S.accounts.BAR.cash=b.cash;S.meatOpen={stock:N(b.mStock),account:N(b.mAcct)};
+ if(r){S.accounts.ROOMS.bank=r.bank;S.accounts.ROOMS.cash=r.cash}
+ S.debts=S.debts.filter(x=>x.type!=='open');
+ const od=(side,list)=>list.forEach(([n,a])=>S.debts.push({id:uid('D'),date:eve,side,name:n,type:'open',amount:a,method:''}));
+ od('BAR',b.debts);od('MEAT',b.mDebts);if(r)od('ROOMS',r.debts);
+ importXL(start);
+ api.log('Moved records start to '+start+' (opening figures from Excel '+eve+' closing)','',before);api.persist();
+ return {rooms:!!r};
+}
+function seed(){
+ const start='2026-12-06', eve='2026-12-05';
+ return {v:3,
+  settings:{hotel:'HotelOps',start,target:500000,look:30,lead:2,cycle:5,z:1.65,slow:.5,fast:3,amarg:.37,tol:500},
+  accounts:{BAR:{name:'Bar and kitchen account',bank:445893,cash:900},ROOMS:{name:'Rooms account',bank:480244,cash:13500}},
+  meatOpen:{stock:0,account:23400},
+  rooms:Array.from({length:10},(_,i)=>({id:'R'+(i+1),name:'R'+(i+1),rate:i<4?13500:15000,short:8000,active:true})),
+  products:P.map((p,i)=>({id:'P'+pad(i+1),name:p[0],section:p[1],units:p[2],price:p[3],costCtn:p[4],open:p[5],avg:p[6],sd:p[7],active:true})),
+  cats:['Diesel','Toiletries','Cleaning','Laundry','Electricity','Water','Repairs','Staff Pay','Food / Kitchen','Drinks transport','Other'],
+  users:[{id:'u1',name:'Owner',role:'owner',pin:'1111'},{id:'u2',name:'Front desk',role:'desk',pin:'2222'},{id:'u3',name:'Bar',role:'bar',pin:'3333'}],
+  bookings:[{id:'B001',guest:'Alajahi K1',phone:'',room:'R2',in:'2026-12-06',out:'2026-12-07',rate:13500,status:'Booked',booked:eve,cancelDate:'',fee:0,note:'From the room record'}],
+  blocks:[],walkins:[],rests:[],payments:[],
+  debts:OPEN_BAR_DEBTS.map(([n,a])=>({id:uid('D'),date:eve,side:'BAR',name:n,type:'open',amount:a,method:''})),
+  expenses:[],bar:{},meat:{},close:{},audit:[],seq:{B:1}};
+}
+
+/* ================= data layer (phase 5 swaps these for the Google Sheets API) ================= */
+let S, VER=0, ME=null, REMOTE=false;const RKEY='hotelops_remote_v1';
+const api={
+ load(){try{const t=localStorage.getItem(KEY);if(t){S=JSON.parse(t);migrate();return}}catch(e){}S=seed();migrate();this.persist()},
+ persist(){VER++;CACHE={};try{localStorage.setItem(REMOTE?RKEY:KEY,JSON.stringify(S))}catch(e){toast('This browser would not save. Export a backup in Settings.')}if(REMOTE)Sync.soon()},
+ log(action,ref,before){S.audit.unshift({ts:new Date().toISOString(),user:ME?ME.name:'system',action,ref:ref||'',before:before?JSON.stringify(before,(k,v)=>k==='pin'||k==='pin_hash'?undefined:v).slice(0,300):''});if(S.audit.length>3000)S.audit.length=3000},
+ add(col,rec,action){S[col].push(rec);this.log(action||('Added '+col),rec.id);this.persist();return rec},
+ update(col,id,patch,action){const r=S[col].find(x=>x.id===id);if(!r)return;const before={...r};Object.assign(r,patch,{src:''});this.log(action||('Changed '+col),id,before);this.persist();return r},
+ remove(col,id,action){const i=S[col].findIndex(x=>x.id===id);if(i<0)return;const before=S[col][i];S[col].splice(i,1);this.log(action||('Deleted '+col),id,before);this.persist()},
+ day(map,key,patch,action){const before=S[map][key]?{...S[map][key]}:null;S[map][key]={...(S[map][key]||{}),...patch,src:''};this.log(action||('Day entry '+map),key+' '+Object.keys(patch).join(','),before);this.persist()}
+};
+let CACHE={};
+const memo=(k,f)=>k in CACHE?CACHE[k]:(CACHE[k]=f());
+
+/* ================= rooms logic ================= */
+const ACTIVE=b=>b.status!=='Cancelled'&&b.status!=='No-show';
+const nights=b=>Math.max(0,diff(b.in,b.out));
+const bookingsOn=(room,d)=>S.bookings.filter(b=>b.room===room&&ACTIVE(b)&&b.in<=d&&d<b.out);
+const blockOn=(room,d)=>S.blocks.find(x=>x.room===room&&x.from<=d&&d<x.to);
+const walkinOn=(room,d)=>S.walkins.find(w=>w.room===room&&w.date===d);
+function night(room,d){
+ const bs=bookingsOn(room,d), w=walkinOn(room,d), bl=blockOn(room,d);
+ if(bs.length+(w?1:0)+(bl?1:0)>1)return{type:'clash',bs,w,bl,charge:0};
+ if(bl)return{type:'ooo',bl,charge:0};
+ if(bs.length)return{type:'booked',b:bs[0],charge:N(bs[0].rate)};
+ if(w)return{type:'walkin',w,charge:N(w.rate)};
+ return{type:'free',charge:0};
+}
+const bPaid=b=>sum(S.payments.filter(p=>p.booking===b.id),p=>p.amount);
+const bTotal=b=>ACTIVE(b)?nights(b)*N(b.rate):N(b.fee);
+const bLeft=b=>bTotal(b)-bPaid(b);
+const wOwe=w=>N(w.rate)-N(w.cash)-N(w.transfer);
+const rOwe=r=>N(r.amount)-N(r.cash)-N(r.transfer);
+function clashFor(room,from,to,ignoreId){ // nights from..to-1
+ const out=[];
+ for(let d=from;d<to;d=add(d,1)){
+  S.bookings.filter(b=>b.id!==ignoreId&&b.room===room&&ACTIVE(b)&&b.in<=d&&d<b.out).forEach(b=>out.push(`${nice(d)}: booked by ${b.guest} (${b.id})`));
+  const w=walkinOn(room,d);if(w&&w.id!==ignoreId)out.push(`${nice(d)}: walk-in ${w.guest}`);
+  const bl=blockOn(room,d);if(bl&&bl.id!==ignoreId)out.push(`${nice(d)}: out of order`);
+ }
+ return [...new Set(out)];
+}
+function bookingAlerts(asOf){
+ const a=[];
+ S.bookings.forEach(b=>{
+  const left=bLeft(b);
+  if(ACTIVE(b)&&b.status==='Booked'&&b.in<=asOf&&asOf<b.out)a.push(['warn',`${b.guest} (${b.room}) is due in. Mark checked in or no-show.`,b.id]);
+  else if(ACTIVE(b)&&b.status==='Booked'&&b.out<=asOf)a.push(['warn',`${b.guest} (${b.room}): stay dates passed. Mark checked out or no-show.`,b.id]);
+  if(b.status==='Checked in'&&b.out<=asOf)a.push(['warn',`${b.guest} (${b.room}) is past check-out. Extend or check out.`,b.id]);
+  if(b.status==='Checked in'&&b.out===add(asOf,1))a.push(['info',`${b.guest} (${b.room}) checks out tomorrow morning${left>0?', still owes '+ngn(left):''}.`,b.id]);
+  if(b.status==='Checked out'&&left>0)a.push(['bad',`${b.guest} left owing ${ngn(left)}.`,b.id]);
+  if(!ACTIVE(b)&&left<0)a.push(['bad',`${b.guest} (${b.status.toLowerCase()}): refund due ${ngn(-left)} or keep it as a fee.`,b.id]);
+  if(ACTIVE(b)&&b.status==='Checked out'&&left<0)a.push(['warn',`${b.guest} overpaid ${ngn(-left)}.`,b.id]);
+ });
+ return a;
+}
+function roomsDay(d){return memo('rd'+d,()=>{
+ const rows=S.rooms.filter(r=>r.active).map(r=>({r,n:night(r.id,d)}));
+ const sold=rows.filter(x=>x.n.type==='booked'||x.n.type==='walkin').length;
+ const nightInc=sum(rows,x=>x.n.charge);
+ const rests=S.rests.filter(x=>x.date===d), walks=S.walkins.filter(x=>x.date===d), pays=S.payments.filter(x=>x.date===d);
+ const fees=sum(S.bookings.filter(b=>!ACTIVE(b)&&b.cancelDate===d),b=>b.fee);
+ const debts=S.debts.filter(x=>x.side==='ROOMS'&&x.date===d);
+ const c=S.close['ROOMS|'+d]||{};
+ const isC=m=>m==='cash';
+ const br=k=>({walk:sum(walks,w=>k?w.cash:w.transfer),rest:sum(rests,x=>k?x.cash:x.transfer),book:sum(pays.filter(p=>isC(p.method)===k),p=>p.amount),debt:sum(debts.filter(x=>x.type==='paid'&&isC(x.method)===k),x=>x.amount),other:N(k?c.otherCash:c.otherTransfer)});
+ const brC=br(true),brT=br(false);const tot=o=>o.walk+o.rest+o.book+o.debt+o.other;
+ const cashIn=tot(brC),trIn=tot(brT);
+ const exp=S.expenses.filter(x=>x.account==='ROOMS'&&x.date===d);
+ const owingLeft=sum(walks,w=>Math.max(0,wOwe(w)))+sum(rests,x=>Math.max(0,rOwe(x)));
+ const newDebt=sum(debts.filter(x=>x.type==='new'),x=>x.amount);
+ return{rows,sold,occ:sold/Math.max(1,rows.length),nightInc,restInc:sum(rests,x=>x.amount),fees,income:nightInc+sum(rests,x=>x.amount)+fees+N(c.otherCash)+N(c.otherTransfer),
+  cashIn,trIn,brC,brT,expBank:sum(exp.filter(x=>x.paid==='bank'),x=>x.amount),expCash:sum(exp.filter(x=>x.paid!=='bank'),x=>x.amount),expAll:sum(exp,x=>x.amount),
+  owingLeft,newDebt,walks,rests,pays}
+})}
+
+/* ================= bar logic ================= */
+const prods=()=>S.products.filter(p=>p.active);
+/* price history: each product/room keeps dated prices; a day always uses the price that was live that day */
+const histAt=(h,d)=>{let r=h[0];for(const x of h)if(x.from<=d)r=x;return r};
+const at=(p,d)=>{if(!p.hist||!p.hist.length)return p;const h=histAt(p.hist,d);return{...p,price:N(h.price),costCtn:N(h.costCtn)}};
+const roomAt=(r,d)=>{if(!r.hist||!r.hist.length)return r;const h=histAt(r.hist,d);return{...r,rate:N(h.rate),short:N(h.short)}};
+function migrate(){
+ S.products.forEach(p=>{if(!p.hist)p.hist=[{from:'2000-01-01',to:'',price:N(p.price),costCtn:N(p.costCtn)}]});
+ S.rooms.forEach(r=>{if(!r.hist)r.hist=[{from:'2000-01-01',to:'',rate:N(r.rate),short:N(r.short)}]});
+}
+function setPrice(kind,id,from,vals){
+ const col=kind==='room'?'rooms':'products',o=S[col].find(x=>x.id===id),h=o.hist,last=h[h.length-1];
+ if(from<last.from)return 'There is already a price from '+nice(last.from)+'. A new price must start on or after that date.';
+ const before=JSON.parse(JSON.stringify(h));
+ if(from===last.from)Object.assign(last,vals);else{last.to=add(from,-1);h.push({from,to:'',...vals})}
+ Object.assign(o,vals);api.log((kind==='room'?'Room rate ':'Price ')+'change: '+o.name+' from '+from,JSON.stringify(vals),before);api.persist();return '';
+}
+const noCost=p=>!(N(p.costCtn)>0);
+const costU=p=>N(p.costCtn)>0&&N(p.units)>0?N(p.costCtn)/N(p.units):N(p.price)*(1-S.settings.amarg);
+const barLine=(d,id)=>((S.bar[d]||{}).lines||{})[id]||{};
+function barStock(upTo){return memo('bs'+upTo,()=>{
+ const out={};let open={};prods().forEach(p=>open[p.id]=N(p.open));
+ for(let d=S.settings.start;d<=upTo;d=add(d,1)){
+  const day={};
+  S.products.forEach(p0=>{const p=at(p0,d);
+   const l=barLine(d,p.id),o=N(open[p.id]),added=N(l.ctn)*N(p.units);
+   const close=o+added-N(l.sold)-N(l.dmg)+N(l.adj);
+   day[p.id]={open:o,ctn:N(l.ctn),added,sold:N(l.sold),dmg:N(l.dmg),adj:N(l.adj),count:l.count===''||l.count==null?null:N(l.count),close,avail:o+added,sales:N(l.sold)*N(p.price),gp:N(l.sold)*(N(p.price)-costU(p)),loss:N(l.dmg)*costU(p)};
+   open[p.id]=close;
+  });
+  out[d]=day;
+ }
+ return out;
+})}
+function barDay(d){return memo('bd'+d,()=>{
+ const st=(d<=WD?barStock(WD):barStock(d))[d]||{};const bd=S.bar[d]||{};
+const lines=prods().map(p0=>at(p0,d)).map(p=>({p,...(st[p.id]||{open:N(p.open),ctn:0,added:0,sold:0,dmg:0,adj:0,close:N(p.open),sales:0,gp:0,loss:0})}));
+ const debts=S.debts.filter(x=>x.side==='BAR'&&x.date===d);
+ const sales=sum(lines,l=>l.sales),credit=sum(debts.filter(x=>x.type==='new'),x=>x.amount),repaid=sum(debts.filter(x=>x.type==='paid'),x=>x.amount);
+ const exp=S.expenses.filter(x=>x.account==='BAR'&&x.date===d);
+ const recorded=lines.some(l=>l.sold||l.ctn||l.dmg)||bd.cash!=null&&bd.cash!=='';
+ return{lines,sales,gp:sum(lines,l=>l.gp),loss:sum(lines,l=>l.loss),stockVal:sum(lines,l=>l.close*N(l.p.price)),stockCost:sum(lines,l=>l.close*costU(l.p)),
+  credit,repaid,cash:N(bd.cash),bought:N(bd.bought),collect:sales-credit+repaid,trExp:sales-credit+repaid-N(bd.cash),
+  expBank:sum(exp.filter(x=>x.paid==='bank'),x=>x.amount),expCash:sum(exp.filter(x=>x.paid!=='bank'),x=>x.amount),expAll:sum(exp,x=>x.amount),recorded,
+  cartonCost:sum(lines,l=>l.ctn*N(l.p.costCtn))}
+})}
+function meatDay(d){return memo('md'+d,()=>{
+ let stock=N(S.meatOpen.stock),acct=N(S.meatOpen.account),res=null;
+ for(let x=S.settings.start;x<=d;x=add(x,1)){
+  const m=S.meat[x]||{};const debts=S.debts.filter(y=>y.side==='MEAT'&&y.date===x);
+  const credit=sum(debts.filter(y=>y.type==='new'),y=>y.amount),repaid=sum(debts.filter(y=>y.type==='paid'),y=>y.amount);
+  const collect=N(m.sales)-credit+repaid,open=stock,aopen=acct;
+  stock=open+N(m.inQty)-N(m.soldQty)-N(m.spoilt);acct=aopen+collect-N(m.spendBank)-N(m.spendCash);
+  res={...m,sales:N(m.sales),cash:N(m.cash),credit,repaid,collect,trExp:collect-N(m.cash),open,close:stock,aopen,aclose:acct,spendBank:N(m.spendBank),spendCash:N(m.spendCash),profit:N(m.sales)-N(m.spendBank)-N(m.spendCash)};
+ }
+ return res||{sales:0,cash:0,credit:0,repaid:0,collect:0,trExp:0,open:stock,close:stock,aopen:acct,aclose:acct,spendBank:0,spendCash:0,profit:0};
+})}
+/* averages: the app's own last 30 in-stock days once 7 are recorded, else the Excel averages */
+function stats(asOf){return memo('st'+asOf,()=>{
+ const look=S.settings.look,from=add(asOf,-(look-1)),st=barStock(asOf),out={};
+ const days=[];for(let d=from;d<=asOf;d=add(d,1))if(d>=S.settings.start&&barDay(d).recorded)days.push(d);
+ prods().forEach(p=>{
+  const xs=days.filter(d=>st[d]&&st[d][p.id].avail>0).map(d=>st[d][p.id].sold);
+  if(xs.length>=7){const m=xs.reduce((a,b)=>a+b,0)/xs.length;const sd=Math.sqrt(xs.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,xs.length-1));out[p.id]={avg:m,sd,src:'app'}}
+  else out[p.id]={avg:N(p.avg),sd:N(p.sd),src:'excel'};
+ });
+ return out;
+})}
+function buyPlan(d){return memo('bp'+d,()=>{
+ const s=S.settings,st=stats(d),day=barDay(d);
+ const rows=day.lines.map(l=>{const a=st[l.p.id].avg,sd=st[l.p.id].sd;const cls=a===0?(l.close>0?'Not moving':'No data'):a>=s.fast?'Fast':a<s.slow?'Slow':'Medium';
+  const safety=a?Math.ceil(s.z*sd*Math.sqrt(s.lead)):0,reorder=a?Math.ceil(a*s.lead+safety):0;return{...l,avg:a,sd,cls,safety,reorder,dv:a*N(l.p.price)}});
+ const slowVal=sum(rows.filter(r=>r.cls==='Slow'||r.cls==='Not moving'),r=>r.close*N(r.p.price));
+ const cover=Math.max(0,s.target-slowVal)/Math.max(1,sum(rows.filter(r=>r.cls!=='Slow'),r=>r.dv));
+ rows.forEach(r=>{r.target=r.avg?(r.cls==='Slow'?r.reorder:Math.max(r.reorder,Math.ceil(r.avg*cover))):0;
+  const u=N(r.p.units);r.need=(!r.avg||!u)?0:(r.close<=r.reorder?Math.max(1,Math.round((r.target-r.close)/u)):Math.max(0,Math.round((r.target-r.close)/u)));
+  r.cover=r.avg?r.close/r.avg:null});
+ let budget=Math.max(0,s.target-day.stockVal),spent=0;
+ rows.filter(r=>r.need>0).sort((a,b)=>(a.cover??0)-(b.cover??0)).forEach(r=>{const u=N(r.p.units),val=r.need*u*N(r.p.price);
+  if(spent+val<=budget)r.buy=r.need;else{const part=Math.max(0,Math.round((budget-spent)/(u*N(r.p.price))));r.buy=r.close<=r.reorder?Math.max(Math.min(r.need,Math.max(1,Math.ceil((r.reorder-r.close+1)/u))),Math.min(r.need,part)):Math.min(r.need,part)}
+  spent+=r.buy*u*N(r.p.price)});
+ rows.forEach(r=>{r.buy=r.buy||0;r.action=r.avg>0&&r.close<=0?'Out':r.avg>0&&r.close<=r.reorder?'Low':r.buy>0?'Top up':(r.cls==='Slow'||r.cls==='Not moving')&&r.close>0?'Slow, hold':'OK'});
+ return{rows,cover,buyCtn:sum(rows,r=>r.buy),buyCost:sum(rows,r=>r.buy*N(r.p.costCtn||N(r.p.units)*costU(r.p))),after:day.stockVal+sum(rows,r=>r.buy*N(r.p.units)*N(r.p.price))};
+})}
+
+/* ================= money: one chain per account, yesterday's closing carried to today ================= */
+function acct(id,d){return memo('ac'+id+d,()=>{
+ let bank=N(S.accounts[id].bank),cash=N(S.accounts[id].cash),res=null;
+ for(let x=S.settings.start;x<=d;x=add(x,1)){
+  const c=S.close[id+'|'+x]||{};const open=c.override!==''&&c.override!=null?N(c.override):bank;
+  let lines,cashLines;
+  if(id==='BAR'){const b=barDay(x),m=meatDay(x);
+   lines=[['Bar transfers expected (sales - credit + debts repaid - cash)',b.trExp],['Meat transfers expected',m.trExp],['Cash paid into bank',N(c.banked)],['Drinks bought',-b.bought],['Meat restock / kitchen from bank',-m.spendBank],['Bar expenses from bank',-b.expBank]];
+   cashLines=[['Bar cash received',b.cash],['Meat cash received',m.cash],['Bar expenses in cash',-b.expCash],['Meat restock / kitchen in cash',-m.spendCash],['Cash paid into bank',-N(c.banked)]];
+  }else{const r=roomsDay(x);
+   lines=[['Walk-ins paid by transfer today',r.brT.walk],['Short rest by transfer today',r.brT.rest],['Booking money received by transfer TODAY (deposits, payments, less refunds)',r.brT.book],['Room debts paid by transfer today',r.brT.debt],['Cash paid into bank',N(c.banked)],['Room expenses from bank',-r.expBank]];
+   cashLines=[['Walk-ins paid in cash today',r.brC.walk],['Short rest in cash today',r.brC.rest],['Booking money received in cash TODAY',r.brC.book],['Room debts paid in cash today',r.brC.debt],['Room expenses in cash',-r.expCash],['Cash paid into bank',-N(c.banked)]];
+  }
+  const exp=open+sum(lines,l=>l[1]),act=c.bankActual===''||c.bankActual==null?null:N(c.bankActual);
+  const cexp=cash+sum(cashLines,l=>l[1]),cact=c.cashCount===''||c.cashCount==null?null:N(c.cashCount);
+  res={bf:bank,open,lines,exp,act,var:act==null?null:act-exp,used:act==null?exp:act,cbf:cash,cashLines,cexp,cact,cvar:cact==null?null:cact-cexp,cused:cact==null?cexp:cact,c};
+  bank=res.used;cash=res.cused;
+ }
+ return res;
+})}
+const status=(v,tol)=>v==null?['p-am','Not entered']:Math.abs(v)<=tol?['p-wk','Balanced']:v>0?['p-am','Over '+ngn(v)]:['p-rd','Short '+ngn(-v)];
+
+/* ================= debts ================= */
+/* room debts are automatic: a walk-in or short rest not fully paid, or a guest who checked out owing, shows here by itself */
+function debtEntries(side,asOf){
+ const xs=S.debts.filter(x=>x.side===side&&x.date<=asOf).map(x=>({...x}));
+ if(side==='ROOMS'){
+  S.walkins.filter(w=>w.date<=asOf&&wOwe(w)>0).forEach(w=>xs.push({id:'auto-'+w.id,date:w.date,side,name:(w.guest||'Guest')+' · '+w.room,type:'new',amount:wOwe(w),auto:'walkin',ref:w.id,note:'Walk-in '+w.room+' not fully paid'}));
+  S.rests.filter(r=>r.date<=asOf&&rOwe(r)>0).forEach(r=>xs.push({id:'auto-'+r.id,date:r.date,side,name:(r.guest||'Guest')+' · '+r.room,type:'new',amount:rOwe(r),auto:'rest',ref:r.id,note:'Short rest '+r.room+' not fully paid'}));
+  S.bookings.filter(b=>b.status==='Checked out'&&b.out<=add(asOf,1)&&bLeft(b)>0).forEach(b=>xs.push({id:'auto-'+b.id,date:b.out,side,name:b.guest+' · '+b.id,type:'new',amount:bLeft(b),auto:'booking',ref:b.id,note:'Left owing on booking '+b.id+' (pay it on the booking)'}));
+ }
+ return xs;
+}
+function debtBalances(side,asOf){
+ const m={};debtEntries(side,asOf).forEach(x=>{const k=x.name.trim().toLowerCase();m[k]=m[k]||{name:x.name.trim(),bal:0,last:x.date,booking:null};m[k].bal+=(x.type==='paid'?-1:1)*N(x.amount);if(x.date>m[k].last)m[k].last=x.date;if(x.auto==='booking')m[k].booking=x.ref});
+ return Object.values(m).sort((a,b)=>b.bal-a.bal||(b.last>a.last?1:-1));
+}
+function debtHistory(side,name){
+ const k=name.trim().toLowerCase(),xs=debtEntries(side,'9999-12-31').filter(x=>x.name.trim().toLowerCase()===k).sort((a,b)=>a.date<b.date?-1:1);
+ let run=0;
+ dialog(name+' · history',`<p class="mut">Tap a line to fix a mistake. Every change is kept in the audit log.</p><div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th class="r">Amount</th><th class="r">Balance</th></tr></thead><tbody>${xs.map(x=>{run+=(x.type==='paid'?-1:1)*N(x.amount);return`<tr class="click" data-dh="${esc(x.id)}"><td class="nw">${nice(x.date)}</td><td>${x.auto?esc(x.note):x.type==='open'?'Brought forward':x.type==='new'?'New debt':'Paid'+(x.method?' ('+(x.method==='cash'?'cash':'transfer')+')':'')}</td><td class="r">${x.type==='paid'?'-':''}${ngn(x.amount)}</td><td class="r"><b>${ngn(run)}</b></td></tr>`}).join('')}</tbody></table></div>`,[{label:'Close'}]);
+ $('#dbody').querySelectorAll('[data-dh]').forEach(el=>el.addEventListener('click',()=>{const x=xs.find(y=>y.id===el.dataset.dh);close();setTimeout(()=>debtEdit(x,side,name),50)}));
+}
+function debtEdit(x,side,name){
+ if(x.auto){const go=x.auto==='walkin'?()=>{const w=S.walkins.find(y=>y.id===x.ref);WD=w.date;$('#wdate').value=WD;render();walkinForm(w.room,w)}:x.auto==='rest'?()=>{const r=S.rests.find(y=>y.id===x.ref);WD=r.date;$('#wdate').value=WD;render();restForm(r)}:()=>bookingCard(x.ref);
+  dialog('Automatic debt',`<p>${esc(x.note)}. It changes by itself when the ${x.auto==='booking'?'booking is paid':x.auto==='walkin'?'walk-in payment is corrected':'short rest payment is corrected'}.</p>`,[{label:'Close'},{label:'Open it',cls:'pri',fn:()=>{setTimeout(go,50)}}]);return}
+ dialog('Fix debt line · '+name,`<div class="f2">${dt('xd','Date',x.date)}${sel('xt','Type',[['new','New debt'],['paid','Paid'],['open','Brought forward']],x.type)}${num('xa','Amount',x.amount)}${sel('xm','Paid by',[['cash','Cash'],['transfer','Transfer / POS']],x.method||'cash')}</div>`,
+ [{label:'Delete line',cls:'dan',fn:()=>{api.remove('debts',x.id,'Deleted debt line');toast('Line deleted');render();setTimeout(()=>debtHistory(side,name),60)}},{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(N(v('xa'))<=0)return derr('Type an amount above 0.');api.update('debts',x.id,{date:v('xd'),type:v('xt'),amount:N(v('xa')),method:v('xt')==='paid'?v('xm'):''},'Fixed debt line');toast('Saved');render();setTimeout(()=>debtHistory(side,name),60)}}]);
+}
+
+/* ================= session, roles, routing ================= */
+const ROLES={owner:'Owner',desk:'Front desk',bar:'Bar'};
+const TABS=[['today','Today',['owner','desk','bar']],['rooms','Rooms',['owner','desk']],['bar','Bar',['owner','bar']],['kitchen','Kitchen',['owner','bar']],['debts','Debts',['owner','desk','bar']],['expenses','Expenses',['owner','desk','bar']],['close','Close the day',['owner','desk','bar']],['reports','Reports',['owner']],['prices','Prices',['owner']],['settings','Settings',['owner']]];
+const can=t=>ME&&TABS.find(x=>x[0]===t)?.[2].includes(ME.role);
+const myAccts=()=>ME.role==='owner'?['BAR','ROOMS']:ME.role==='desk'?['ROOMS']:['BAR'];
+let WD=today(), SUB={rooms:'tonight',debts:'BAR'};
+function route(){const h=location.hash.slice(1);return can(h)?h:'today'}
+function boot(){api.load();if(!S.xlDone&&S.settings.start<='2026-12-05')importXL(S.settings.start);WD=today()<S.settings.start?S.settings.start:today();let sid=null;try{sid=sessionStorage.getItem('hotelops_user')}catch(e){}ME=S.users.find(u=>u.id===sid)||null;ME?showApp():showLogin()}
+function showLogin(){$('#app').hidden=true;$('#login').hidden=false;$('#luser').innerHTML=S.users.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} (${ROLES[u.role]})</option>`).join('');$('#lpin').value=''}
+function showApp(){$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=ME.name+' · '+ROLES[ME.role];$('#hname').textContent=S.settings.hotel;$('#wdate').value=WD;render()}
+$('#lform').addEventListener('submit',async e=>{e.preventDefault();if(REMOTE){try{const r=await call('login',{method:'POST',body:JSON.stringify({id:$('#luser').value,pin:$('#lpin').value})});TOK.set(r.token);ME=r.user;$('#lerr').hidden=true;await pull(true);WD=today()<S.settings.start?S.settings.start:today();showApp();setInterval(()=>pull().catch(()=>{}),60000)}catch(er){$('#lerr').textContent=er.message;$('#lerr').hidden=false}return}const u=S.users.find(x=>x.id===$('#luser').value);if(u&&String(u.pin)===$('#lpin').value){ME=u;try{sessionStorage.setItem('hotelops_user',u.id)}catch(er){}$('#lerr').hidden=true;api.log('Signed in');api.persist();showApp()}else $('#lerr').hidden=false});
+$('#logout').addEventListener('click',()=>{if(REMOTE){TOK.set('');ME=null;showLoginRemote();return}try{sessionStorage.removeItem('hotelops_user')}catch(e){}ME=null;showLogin()});
+$('#wdate').addEventListener('change',e=>{const d=e.target.value;if(!d)return;
+ if(d>=S.settings.start){WD=d;render();return}
+ e.target.value=WD;
+ if(ME.role!=='owner'){toast('Records start '+nice(S.settings.start)+'. Ask the owner to move the start date.');return}
+ startDialog(d);
+});
+function startDialog(d){
+ const ok=!!XL.bar[add(d,-1)],rooms=!!XL.rooms[add(d,-1)];
+ if(!ok){dialog('Can\'t go back that far',`<p>The Excel records go back to ${nice(add(Object.keys(XL.bar).sort()[0],1))}. Pick a date from then on.</p>`,[{label:'OK'}]);return}
+ dialog('Start records from '+nice(d)+'?',`<p>The app will open on ${nice(d)} using the Excel closing figures for ${nice(add(d,-1))}:</p><ul><li>Bar stock for every item</li><li>Bar bank and cash, meat stock and meat account</li><li>Bar and meat debtors</li><li>${rooms?'Rooms bank and cash':'Rooms: the Excel room record starts 1 Dec, so rooms bank and cash keep their current opening figures'}</li></ul><p>Every day from ${nice(d)} to 5 Dec is filled in from the Excel files (bar, meat, debts, bank, rooms, expenses), so you can check and edit it.</p><p class="mut">Any day you already typed in the app is kept as you typed it. Entries dated before the new start stay saved but are left out of the totals.</p>`,
+ [{label:'Cancel'},{label:'Start from '+nice(d),cls:'pri',fn:()=>{moveStart(d);WD=d;$('#wdate').value=d;toast('Records now start '+nice(d)+'. Excel days loaded.');render()}}]);
+}
+window.addEventListener('hashchange',render);
+
+function render(){
+ if(!ME)return;const t=route();
+ $('#tabs').innerHTML=TABS.filter(x=>x[2].includes(ME.role)).map(x=>`<a href="#${x[0]}" class="${x[0]===t?'on':''}">${x[1]}</a>`).join('');
+ const focus=document.activeElement&&document.activeElement.id,y=window.scrollY;
+ $('#view').innerHTML=VIEWS[t]();
+ if(focus){const el=document.getElementById(focus);if(el&&el.closest('#view'))el.focus()}
+ window.scrollTo(0,y);
+}
+
+/* ================= dialog helper ================= */
+let DLG=null;
+function dialog(title,body,buttons){$('#dtitle').textContent=title;$('#dbody').innerHTML=body;$('#dfoot').innerHTML=buttons.map((b,i)=>`<button type="button" class="btn ${b.cls||''}" data-di="${i}">${esc(b.label)}</button>`).join('');DLG=buttons;$('#dlg').showModal()}
+const close=()=>$('#dlg').close();
+$('#dx').addEventListener('click',close);
+$('#dform').addEventListener('submit',e=>{e.preventDefault();const p=$('#dfoot .pri');if(p)p.click()});
+$('#dfoot').addEventListener('click',e=>{const b=e.target.closest('[data-di]');if(!b)return;const fn=DLG[+b.dataset.di].fn;if(!fn){close();return}const r=fn();if(r!==false)close()});
+const v=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
+function derr(t){let e=$('#dbody .err');if(!e){e=document.createElement('div');e.className='err';$('#dbody').prepend(e)}e.textContent=t;return false}
+const opt=(arr,sel)=>arr.map(x=>{const [val,lab]=Array.isArray(x)?x:[x,x];return`<option value="${esc(val)}" ${val===sel?'selected':''}>${esc(lab)}</option>`}).join('');
+const fld=(id,label,inp)=>`<div class="fld"><label for="${id}">${label}</label>${inp}</div>`;
+const num=(id,label,val='',extra='')=>fld(id,label,`<input id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val)}" ${extra}>`);
+const txt=(id,label,val='',extra='')=>fld(id,label,`<input id="${id}" value="${esc(val)}" ${extra}>`);
+const dt=(id,label,val)=>fld(id,label,`<input id="${id}" type="date" value="${esc(val)}">`);
+const sel=(id,label,arr,val)=>fld(id,label,`<select id="${id}">${opt(arr,val)}</select>`);
+const roomOpts=()=>S.rooms.filter(r=>r.active).map(r=>[r.id,r.name]);
+const rate=(room,d)=>{const r=S.rooms.find(x=>x.id===room);return r?N(roomAt(r,d||WD).rate):0};
+const shortRate=(room,d)=>{const r=S.rooms.find(x=>x.id===room);return r?N(roomAt(r,d||WD).short):0};
+
+/* ================= forms: bookings ================= */
+function nextBookingId(){const n=Math.max(0,...S.bookings.map(b=>parseInt(String(b.id).replace(/\D/g,''),10)||0))+1;return 'B'+String(n).padStart(3,'0')}
+function bookingForm(b,pre={}){
+ const isNew=!b;b=b||{guest:'',phone:'',room:pre.room||'R1',in:pre.in||WD,out:add(pre.in||WD,1),rate:rate(pre.room||'R1',pre.in||WD),status:'Booked',note:''};
+ dialog(isNew?'New booking':'Edit booking '+b.id,
+  `<div class="f2">${txt('bg','Guest name',b.guest,'required')}${txt('bp','Phone',b.phone,'inputmode="tel"')}</div>
+   <div class="f2">${sel('br','Room',roomOpts(),b.room)}${num('brt','Rate per night (0 = free)',b.rate)}</div>
+   <div class="f2">${dt('bi','Check-in',b.in)}${dt('bo','Check-out (morning they leave)',b.out)}</div>
+   <p class="mut" id="bn" style="margin:-4px 0 12px;font-size:14px"></p>
+   ${isNew?`<div class="f2">${sel('bs','Status',['Booked','Checked in'],b.status)}${num('bdep','Deposit received today '+nice(WD)+' (optional)','')}${sel('bdm','Deposit paid by',[['transfer','Transfer / POS'],['cash','Cash']],'transfer')}</div>`:''}
+   ${txt('bnote','Note',b.note)}`,
+  [{label:'Cancel'},{label:isNew?'Save booking':'Save changes',cls:'pri',fn:()=>{
+   const g=v('bg'),room=v('br'),i=v('bi'),o=v('bo'),r=v('brt');
+   if(!g)return derr('Type the guest name.');if(!i||!o||o<=i)return derr('Check-out must be after check-in.');if(r===''||N(r)<0)return derr('Type the rate (0 for a free stay).');
+   const cl=clashFor(room,i,o,isNew?null:b.id);if(cl.length)return derr('Room not free: '+cl.slice(0,4).join('; ')+(cl.length>4?'…':''));
+   if(isNew){const rec={id:nextBookingId(),guest:g,phone:v('bp'),room,in:i,out:o,rate:N(r),status:v('bs'),booked:WD,cancelDate:'',fee:0,note:v('bnote')};api.add('bookings',rec,'New booking');
+    if(N(v('bdep'))>0)api.add('payments',{id:uid('PY'),date:WD,booking:rec.id,method:v('bdm'),amount:N(v('bdep')),note:'Deposit'},'Booking payment');toast(rec.id+' saved for '+g)}
+   else{api.update('bookings',b.id,{guest:g,phone:v('bp'),room,in:i,out:o,rate:N(r),note:v('bnote')},'Edited booking');toast('Booking updated')}
+   render()}}]);
+ const upd=()=>{const n=diff(v('bi'),v('bo'));$('#bn').textContent=n>0?`${n} night${n>1?'s':''} · ${ngn(n*N(v('brt')))} total`:'Check-out must be after check-in'};
+ ['bi','bo','brt'].forEach(id=>$('#'+id).addEventListener('input',upd));
+ $('#br').addEventListener('change',()=>{if(isNew)$('#brt').value=rate(v('br'),v('bi'));upd()});upd();
+}
+function bookingCard(id){
+ const b=S.bookings.find(x=>x.id===id);if(!b)return;const left=bLeft(b),pays=S.payments.filter(p=>p.booking===b.id);
+ const pill=left===0?'<span class="pill p-wk">PAID</span>':left>0?`<span class="pill p-rd">${ngn(left)} to pay</span>`:`<span class="pill p-am">credit ${ngn(-left)}</span>`;
+ const acts=[];
+ if(b.status==='Booked')acts.push({label:'Check in',cls:'pri',fn:()=>{api.update('bookings',b.id,{status:'Checked in'},'Checked in');toast(b.guest+' checked in');render()}});
+ if(b.status==='Checked in')acts.push({label:'Check out',cls:'pri',fn:()=>{const o=b.out>WD&&WD>b.in?WD:b.out;api.update('bookings',b.id,{status:'Checked out',out:o},'Checked out');toast(o!==b.out?'Checked out early, nights after today removed':'Checked out');render()}});
+ dialog(`${b.id} · ${b.guest}`,
+  `<div class="row" style="margin-bottom:12px"><span class="pill ${b.status==='Cancelled'||b.status==='No-show'?'p-fr':b.status==='Checked in'?'p-wk':'p-bk'}">${esc(b.status)}</span>${pill}</div>
+   <table class="rec"><tr><td>Room</td><td>${esc(b.room)}</td></tr><tr><td>Stay</td><td>${nice(b.in)} to ${nice(b.out)} · ${nights(b)} night${nights(b)===1?'':'s'}</td></tr>
+   <tr><td>Rate</td><td>${ngn(b.rate)}</td></tr><tr><td>${ACTIVE(b)?'Total stay charge':'Fee kept'}</td><td>${ngn(bTotal(b))}</td></tr><tr><td>Paid so far</td><td>${ngn(bPaid(b))}</td></tr>
+   <tr class="t"><td>Balance to pay (whole stay)</td><td>${left===0?'PAID':left>0?ngn(left):'credit '+ngn(-left)}</td></tr></table>
+   ${b.phone?`<p>Phone: ${esc(b.phone)}</p>`:''}${b.note?`<p class="mut">${esc(b.note)}</p>`:''}
+   <h3 style="font-size:15px;margin:14px 0 6px">Payments</h3>${pays.length?`<table>${pays.map(p=>`<tr class="click" data-payedit="${esc(p.id)}" title="Change date or method"><td>${nice(p.date)}</td><td>${p.method==='cash'?'Cash':'Transfer'}</td><td class="r">${ngn(p.amount)}</td><td class="mut">${esc(p.note||'')}</td></tr>`).join('')}</table>`:'<p class="mut">None yet.</p>'}
+   <div class="row" style="margin-top:14px">
+    <button type="button" class="btn sm" data-b="pay">Take payment</button>
+    ${ACTIVE(b)?`<button type="button" class="btn sm" data-b="edit">Change dates / room</button><button type="button" class="btn sm" data-b="cancel">Cancel booking</button><button type="button" class="btn sm" data-b="noshow">No-show</button>`:''}
+    ${bPaid(b)>0?`<button type="button" class="btn sm" data-b="refund">Refund</button>`:''}
+   </div>`,[{label:'Close'},...acts]);
+ $('#dbody').querySelectorAll('[data-payedit]').forEach(x=>x.addEventListener('click',()=>{close();setTimeout(()=>payEdit(S.payments.find(p=>p.id===x.dataset.payedit)),50)}));
+ $('#dbody').querySelectorAll('[data-b]').forEach(x=>x.addEventListener('click',()=>{const k=x.dataset.b;close();setTimeout(()=>({pay:()=>payForm(b,1),refund:()=>payForm(b,-1),edit:()=>bookingForm(b),cancel:()=>cancelForm(b,'Cancelled'),noshow:()=>cancelForm(b,'No-show')})[k](),50)}));
+}
+function payForm(b,sign){
+ dialog((sign>0?'Payment for ':'Refund to ')+b.guest,`<p class="mut">Balance before: ${bLeft(b)>=0?ngn(bLeft(b))+' to pay':'credit '+ngn(-bLeft(b))}.</p><div class="f2">${dt('pdt','Date the money was '+(sign>0?'received':'paid back'),WD)}</div><p class="mut" style="margin:-6px 0 12px;font-size:13px">The money counts in the bank and cash check of this date only, not on the nights of the stay.</p><div class="f2">${num('pa','Amount',sign>0?Math.max(0,bLeft(b))||'':Math.max(0,-bLeft(b))||'')}${sel('pm','Method',[['transfer','Transfer / POS'],['cash','Cash']],'transfer')}</div>${txt('pn','Note','')}`,
+ [{label:'Cancel'},{label:sign>0?'Save payment':'Save refund',cls:'pri',fn:()=>{const a=N(v('pa'));if(a<=0)return derr('Type an amount above 0.');if(!v('pdt'))return derr('Pick the date.');api.add('payments',{id:uid('PY'),date:v('pdt'),booking:b.id,method:v('pm'),amount:sign*a,note:v('pn')||(sign>0?'':'Refund')},sign>0?'Booking payment':'Refund');toast((sign>0?'Payment saved for ':'Refund saved for ')+nice(v('pdt')));render()}}]);
+}
+function payEdit(p){
+ const b=S.bookings.find(x=>x.id===p.booking)||{guest:p.booking};
+ dialog('Edit '+(p.amount<0?'refund':'payment')+' · '+b.guest,`<div class="f2">${dt('ped','Date the money was received',p.date)}${sel('pem','Method',[['transfer','Transfer / POS'],['cash','Cash']],p.method==='cash'?'cash':'transfer')}${num('pea','Amount',Math.abs(p.amount))}</div>${txt('pen','Note',p.note||'')}<p class="mut">The change is kept in the audit log.</p>`,
+ [...(ME.role==='owner'?[{label:'Delete',cls:'dan',fn:()=>{api.remove('payments',p.id,'Deleted payment');toast('Payment deleted');render()}}]:[]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(!v('ped'))return derr('Pick the date.');if(N(v('pea'))<=0)return derr('Type an amount above 0.');api.update('payments',p.id,{date:v('ped'),method:v('pem'),amount:(p.amount<0?-1:1)*N(v('pea')),note:v('pen')},'Edited payment');toast('Payment now on '+nice(v('ped')));render()}}]);
+}
+function cancelForm(b,st){
+ const paid=bPaid(b);
+ dialog((st==='Cancelled'?'Cancel ':'No-show: ')+b.guest,`<p>${st==='Cancelled'?'The room is freed for these dates straight away.':'The room is freed. Usually you keep one night as a fee.'} Paid so far ${ngn(paid)}.</p><div class="f2">${dt('cd','Date',WD)}${num('cf','Fee kept (counts as income that day)',st==='No-show'?Math.min(paid||N(b.rate),N(b.rate)):Math.min(paid,0))}</div><p class="mut" id="crf"></p>`,
+ [{label:'Back'},{label:'Confirm '+st.toLowerCase(),cls:'pri dan',fn:()=>{if(!v('cd'))return derr('Pick the date.');api.update('bookings',b.id,{status:st,cancelDate:v('cd'),fee:N(v('cf'))},st);toast(b.id+' marked '+st.toLowerCase());render()}}]);
+ const u=()=>{const r=paid-N(v('cf'));$('#crf').textContent=r>0?`Refund due ${ngn(r)} (use Refund on the booking when you pay it back).`:r<0?`Guest will owe ${ngn(-r)}.`:'Nothing to refund.'};$('#cf').addEventListener('input',u);u();
+}
+
+/* ================= forms: walk-in, short rest, blocks, debts, expenses ================= */
+function walkinForm(room,w){
+ const isNew=!w;w=w||{room,guest:'',rate:rate(room),cash:'',transfer:''};
+ dialog(isNew?`Walk-in · ${room} · ${nice(WD)}`:'Edit walk-in',`<p class="mut">One night only (tonight). Staying longer? Use a booking instead.</p>${txt('wg','Guest name',w.guest)}<div class="f2">${num('wr','Rate (0 = complimentary)',w.rate)}${num('wc','Paid cash',w.cash)}${num('wt','Paid transfer / POS',w.transfer)}</div>`,
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('walkins',w.id,'Deleted walk-in');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
+  if(!v('wg'))return derr('Type the guest name.');
+  if(isNew){const n=night(room,WD);if(n.type!=='free')return derr(n.type==='booked'?`Room is booked by ${n.b.guest}. Walk-in not allowed.`:'Room is not free tonight.');api.add('walkins',{id:uid('W'),date:WD,room,guest:v('wg'),rate:N(v('wr')),cash:N(v('wc')),transfer:N(v('wt'))},'Walk-in')}
+  else api.update('walkins',w.id,{guest:v('wg'),rate:N(v('wr')),cash:N(v('wc')),transfer:N(v('wt'))},'Edited walk-in');
+  const owe=N(v('wr'))-N(v('wc'))-N(v('wt'));toast(owe>0?`Saved. ${ngn(owe)} owing now shows in room debts.`:'Walk-in saved');render()}}]);
+}
+function restForm(r){
+ const isNew=!r;r=r||{room:'R1',guest:'',tin:'',tout:'',amount:'',cash:'',transfer:''};
+ dialog(isNew?'Short rest · '+nice(WD):'Edit short rest',`<div class="f2">${sel('sr','Room',roomOpts(),r.room)}${txt('sg','Guest',r.guest)}</div><div class="f2">${fld('st1','Time in',`<input id="st1" type="time" value="${esc(r.tin)}">`)}${fld('st2','Time out',`<input id="st2" type="time" value="${esc(r.tout)}">`)}</div><div class="f2">${num('sa','Amount',r.amount)}${num('sc','Paid cash',r.cash)}${num('stt','Paid transfer / POS',r.transfer)}</div>`,
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('rests',r.id,'Deleted short rest');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
+  if(N(v('sa'))<=0)return derr('Type the amount charged.');const rec={room:v('sr'),guest:v('sg'),tin:v('st1'),tout:v('st2'),amount:N(v('sa')),cash:N(v('sc')),transfer:N(v('stt'))};
+  isNew?api.add('rests',{id:uid('SR'),date:WD,...rec},'Short rest'):api.update('rests',r.id,rec,'Edited short rest');toast('Short rest saved');render()}}]);
+ if(isNew)$('#sr').addEventListener('change',()=>{$('#sa').value=shortRate(v('sr'))});if(isNew)$('#sa').value=shortRate(S.rooms[0].id);
+}
+function blockForm(room){dialog('Out of order · '+room,`<div class="f2">${dt('of','From night',WD)}${dt('ot','Back in use on',add(WD,1))}</div>${txt('or','Reason','')}`,[{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(v('ot')<=v('of'))return derr('End must be after start.');const cl=clashFor(room,v('of'),v('ot'));if(cl.length)return derr('Move these first: '+cl.join('; '));api.add('blocks',{id:uid('OO'),room,from:v('of'),to:v('ot'),reason:v('or')},'Out of order');render()}}])}
+function debtForm(side,type,name='',amt=''){
+ dialog(`${type==='new'?'New debt':'Debt payment'} · ${side==='BAR'?'Bar':side==='MEAT'?'Meat':'Rooms'}`,`${fld('dn','Name',`<input id="dn" list="dnl" value="${esc(name)}"><datalist id="dnl">${debtBalances(side,WD).map(d=>`<option value="${esc(d.name)}">`).join('')}</datalist>`)}<div class="f2">${num('da','Amount',amt)}${type==='paid'?sel('dm','Paid by',[['cash','Cash'],['transfer','Transfer / POS']],'cash'):''}</div><p class="mut">Date: ${nice(WD)}.</p>`,
+ [{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(!v('dn'))return derr('Type the name.');if(N(v('da'))<=0)return derr('Type an amount above 0.');api.add('debts',{id:uid('D'),date:WD,side,name:v('dn'),type,amount:N(v('da')),method:type==='paid'?v('dm'):''},type==='new'?'New debt':'Debt paid');toast('Saved');render()}}]);
+}
+function expenseForm(account,x){
+ const isNew=!x;x=x||{account,category:S.cats[0],details:'',paid:'cash',amount:''};
+ dialog(isNew?'Add expense · '+nice(WD):'Edit expense',`<div class="f2">${sel('ea','Account',myAccts().map(a=>[a,S.accounts[a].name]),x.account)}${sel('ec','Category',S.cats,x.category)}</div>${txt('ed','What was bought',x.details)}<div class="f2">${sel('ep','Paid by',[['cash','Cash'],['bank','Bank']],x.paid)}${num('eam','Amount',x.amount)}</div>`,
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('expenses',x.id,'Deleted expense');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(N(v('eam'))<=0)return derr('Type the amount.');const rec={account:v('ea'),category:v('ec'),details:v('ed'),paid:v('ep'),amount:N(v('eam'))};isNew?api.add('expenses',{id:uid('E'),date:WD,...rec},'Expense'):api.update('expenses',x.id,rec,'Edited expense');toast('Expense saved');render()}}]);
+}
+
+/* ================= views ================= */
+const head=(t,sub,right='')=>`<div class="head"><div><h1>${t}</h1>${sub?`<p class="mut" style="margin:6px 0 0">${sub}</p>`:''}</div><div class="row">${right}</div></div>`;
+const kpi=(l,val,key)=>`<div class="kpi ${key?'key':''}"><div class="l">${l}</div><div class="v num">${val}</div></div>`;
+function nightCell(n){
+ if(n.type==='booked'){const left=bLeft(n.b),ps=S.payments.filter(p=>p.booking===n.b.id&&p.amount>0).map(p=>p.date).sort(),last=ps[ps.length-1];return{cls:'p-bk',lab:n.b.status==='Checked in'?'In house':'Booked',who:n.b.guest,sub:left<=0?'Paid'+(last&&last<WD?' earlier ('+pd(last).toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+')':last===WD?' today':''):ngn(left)+' to pay'}}
+ if(n.type==='walkin')return{cls:'p-wk',lab:'Walk-in',who:n.w.guest,sub:wOwe(n.w)>0?'Owes '+ngn(wOwe(n.w)):'Paid'};
+ if(n.type==='ooo')return{cls:'p-fr',lab:'Out of order',who:n.bl.reason||'',sub:''};
+ if(n.type==='clash')return{cls:'p-rd',lab:'Clash',who:'Two on one night',sub:'Fix in bookings'};
+ return{cls:'p-fr',lab:'Free',who:'',sub:''};
+}
+const VIEWS={};
+function restTag(room){const rs=S.rests.filter(x=>x.room===room&&x.date===WD);if(!rs.length)return'';const owe=sum(rs,rOwe);return`<span class="pill ${owe>0?'p-rd':'p-am'}" style="margin-top:2px">+${rs.length} short rest · ${ngn(sum(rs,x=>x.amount))}</span>`}
+VIEWS.today=()=>{
+ const out=[];const role=ME.role;
+ const r=roomsDay(WD),b=barDay(WD),m=meatDay(WD);
+ const alerts=[];
+ if(role!=='bar'){bookingAlerts(WD).forEach(a=>alerts.push(a));
+  r.rows.filter(x=>x.n.type==='clash').forEach(x=>alerts.push(['bad',`${x.r.name}: two guests on the same night. Fix the booking.`]));
+}
+ if(role!=='desk'){buyPlan(WD).rows.filter(x=>x.action==='Out'||x.action==='Low').forEach(x=>alerts.push([x.action==='Out'?'bad':'warn',`${x.p.name}: ${x.action==='Out'?'out of stock':x.close+' left'}, buy ${x.buy||1} ctn.`]))}
+ myAccts().forEach(a=>{const y=acct(a,add(WD,-1));if(WD>S.settings.start&&y&&y.act==null)alerts.push(['warn',`${S.accounts[a].name}: yesterday's bank balance was not entered.`]);if(y&&y.var!=null&&Math.abs(y.var)>S.settings.tol)alerts.push(['bad',`${S.accounts[a].name}: yesterday ${y.var>0?'over':'short'} by ${ngn(Math.abs(y.var))}.`])});
+ out.push(head(nice(WD),`Hello ${esc(ME.name)}. Everything below is for the working date. Change it at the top to enter a past day.`));
+ const k=[];
+ if(role!=='bar'){k.push(kpi('Rooms sold tonight',`${r.sold} / ${r.rows.length}`,true));k.push(kpi('Rooms money received today',ngn(r.cashIn+r.trIn)))}
+ if(role!=='desk'){k.push(kpi('Bar sales',ngn(b.sales),role==='bar'));k.push(kpi('Meat sales',ngn(m.sales)))}
+ myAccts().forEach(a=>{const x=acct(a,WD);const [c,l]=status(x.var,S.settings.tol);k.push(`<div class="kpi"><div class="l">${a==='BAR'?'Bar':'Rooms'} bank check</div><div class="v" style="font-size:18px"><span class="pill ${c}">${l}</span></div></div>`)});
+ out.push(`<div class="kpis">${k.join('')}</div>`);
+ const left=role==='bar'?barSnapshot():`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Rooms tonight</h2><div class="row"><button class="btn sm" data-a="newbk">New booking</button><button class="btn sm" data-a="rest">Short rest</button></div></div><div class="board">${r.rows.map(x=>{const c=nightCell(x.n);return`<button class="room" data-room="${esc(x.r.id)}"><b>${esc(x.r.name)}</b><span class="pill ${c.cls}">${c.lab}</span><span class="g">${esc(c.who)}</span><span class="mut" style="font-size:12px">${esc(c.sub)}</span>${restTag(x.r.id)}</button>`}).join('')}</div>${r.rests.length?`<p class="mut" style="margin:10px 0 0">${r.rests.length} short rest${r.rests.length>1?'s':''} today · ${ngn(r.restInc)}</p>`:''}</div>`;
+ out.push(`<div class="grid2">${left}<div class="panel"><h2>Needs attention</h2>${alerts.length?`<ul class="alerts">${alerts.slice(0,14).map(a=>`<li class="${a[0]}" ${a[2]?`data-bk="${esc(a[2])}" style="cursor:pointer"`:''}>${esc(a[1])}</li>`).join('')}</ul>`:'<ul class="alerts"><li class="ok">All clear for this date.</li></ul>'}</div></div>`);
+ if(role==='owner')out.push(barSnapshot());
+ return out.join('');
+};
+function barSnapshot(){const bp=buyPlan(WD),b=barDay(WD);const top=bp.rows.filter(r=>r.buy>0);return`<div class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bar stock</h2><a class="btn sm" href="#bar">Open bar sheet</a></div><div class="kpis" style="margin:12px 0"><div class="kpi"><div class="l">Stock value</div><div class="v">${ngn(b.stockVal)}</div></div><div class="kpi"><div class="l">Target</div><div class="v">${ngn(S.settings.target)}</div></div><div class="kpi"><div class="l">Buy now</div><div class="v">${bp.buyCtn} ctn</div></div></div>${top.length?`<p style="margin:0">Buy: ${top.map(r=>`${esc(r.p.name)} ${r.buy}`).join(', ')} · about ${ngn(bp.buyCost)} at cost.</p>`:'<p class="mut" style="margin:0">Nothing to buy.</p>'}</div>`}
+
+VIEWS.rooms=()=>{
+ const s=SUB.rooms,tabs=[['tonight','Tonight'],['bookings','Bookings'],['calendar','Calendar'],['rest','Short rest']];
+ let h=head('Rooms',nice(WD),`<button class="btn pri" data-a="newbk">New booking</button>`)+`<div class="sub">${tabs.map(t=>`<a href="#rooms" data-sub="${t[0]}" class="${s===t[0]?'on':''}">${t[1]}</a>`).join('')}</div>`;
+ if(s==='tonight'){const r=roomsDay(WD);
+  h+=`<div class="panel scroll"><table class="stack"><thead><tr><th>Room</th><th>Status</th><th>Guest</th><th class="r">Charge</th><th>Money</th><th></th></tr></thead><tbody>${r.rows.map(x=>{const c=nightCell(x.n);return`<tr class="click" data-room="${esc(x.r.id)}"><td data-l="Room"><b>${esc(x.r.name)}</b></td><td data-l="Status"><span class="pill ${c.cls}">${c.lab}</span></td><td data-l="Guest">${esc(c.who)}${restTag(x.r.id)?'<br>'+restTag(x.r.id):''}</td><td data-l="Charge" class="r num">${x.n.charge?ngn(x.n.charge):'-'}</td><td data-l="Money">${esc(c.sub)}</td><td class="r"><span class="mut">Open</span></td></tr>`}).join('')}</tbody></table></div>
+  <div class="kpis">${kpi('Rooms sold',r.sold+' / '+r.rows.length,true)}${kpi('Value of nights sold',ngn(r.nightInc))}${kpi('Short rest',ngn(r.restInc))}${kpi('Money received today',ngn(r.cashIn+r.trIn))}</div>
+  <div class="panel scroll"><h2>Booking money received today</h2><p class="mut" style="margin:-4px 0 10px;font-size:14px">Deposits and payments taken on ${nice(WD)}, whatever nights they are for. Money taken on an earlier day stays on that day.</p>${r.pays.length?`<table class="stack"><thead><tr><th>Booking</th><th>Guest</th><th>Room</th><th>For nights</th><th>Method</th><th class="r">Amount</th></tr></thead><tbody>${r.pays.map(p=>{const b=S.bookings.find(x=>x.id===p.booking)||{};return`<tr class="click" data-bk="${esc(p.booking)}"><td data-l="Booking">${esc(p.booking)}</td><td data-l="Guest">${esc(b.guest||'')}</td><td data-l="Room">${esc(b.room||'')}</td><td data-l="For nights" class="nw">${b.in?nice(b.in)+' · '+nights(b)+'n':''}</td><td data-l="Method">${p.method==='cash'?'Cash':'Transfer'}</td><td data-l="Amount" class="r">${ngn(p.amount)}</td></tr>`}).join('')}<tr><td colspan="5"><b>Total</b></td><td class="r"><b>${ngn(sum(r.pays,p=>p.amount))}</b></td></tr></tbody></table>`:'<p class="mut" style="margin:0">None today.</p>'}</div>`}
+ if(s==='bookings'){const f=SUB.bf||'current',q=(SUB.q||'').toLowerCase();
+  let list=S.bookings.slice().sort((a,b)=>a.in<b.in?1:-1);
+  if(f==='current')list=list.filter(b=>ACTIVE(b)&&b.out>=WD&&b.status!=='Checked out');if(f==='owing')list=list.filter(b=>bLeft(b)!==0);if(f==='closed')list=list.filter(b=>!ACTIVE(b)||b.status==='Checked out');
+  if(q)list=list.filter(b=>(b.guest+' '+b.phone+' '+b.id+' '+b.room).toLowerCase().includes(q));
+  h+=`<div class="row" style="margin-bottom:10px"><select id="bfilt" style="width:auto">${opt([['current','Upcoming and in house'],['owing','Money to settle'],['closed','Past and cancelled'],['all','All bookings']],f)}</select><input id="bq" placeholder="Search guest, phone, room" value="${esc(SUB.q||'')}" style="max-width:280px"></div>
+  <div class="panel scroll">${list.length?`<table class="stack"><thead><tr><th>ID</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="r">Balance</th></tr></thead><tbody>${list.map(b=>{const l=bLeft(b);return`<tr class="click" data-bk="${esc(b.id)}"><td data-l="ID">${esc(b.id)}</td><td data-l="Guest"><b>${esc(b.guest)}</b></td><td data-l="Room">${esc(b.room)}</td><td data-l="Stay" class="nw">${nice(b.in)} · ${nights(b)}n</td><td data-l="Status">${esc(b.status)}</td><td data-l="Balance" class="r">${l===0?'<span class="pill p-wk">PAID</span>':l>0?`<span class="pill p-rd">${ngn(l)}</span>`:`<span class="pill p-am">credit ${ngn(-l)}</span>`}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">No bookings here.</div>'}</div>`}
+ if(s==='calendar'){const from=add(WD,-1),days=Array.from({length:14},(_,i)=>add(from,i));
+  h+=`<div class="panel scroll"><table class="cal"><thead><tr><th>Room</th>${days.map(d=>`<th class="${d===WD?'':'mut'}">${nice(d)}</th>`).join('')}</tr></thead><tbody>${S.rooms.filter(r=>r.active).map(r=>`<tr><th>${esc(r.name)}</th>${days.map(d=>{const n=night(r.id,d);if(n.type==='free')return`<td class="f" data-cal="${esc(r.id)}|${d}"></td>`;const c=nightCell(n);return`<td ${n.b?`data-bk="${esc(n.b.id)}" style="cursor:pointer"`:''}><span class="c ${c.cls}" title="${esc(c.who)}">${esc(c.who||c.lab)}</span></td>`}).join('')}</tr>`).join('')}</tbody></table></div><p class="mut">Tap an empty night to book it. Tap a booking to open it.</p>`}
+ if(s==='rest'){const rs=S.rests.filter(x=>x.date===WD);
+  h+=`<div class="row" style="margin-bottom:10px"><button class="btn pri" data-a="rest">Add short rest</button></div><div class="panel scroll">${rs.length?`<table class="stack"><thead><tr><th>Room</th><th>Guest</th><th>Time</th><th class="r">Amount</th><th class="r">Paid</th><th class="r">Owing</th></tr></thead><tbody>${rs.map(x=>`<tr class="click" data-rest="${esc(x.id)}"><td data-l="Room">${esc(x.room)}</td><td data-l="Guest">${esc(x.guest)}</td><td data-l="Time">${esc(x.tin)}${x.tout?' to '+esc(x.tout):''}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td><td data-l="Paid" class="r">${ngn(N(x.cash)+N(x.transfer))}</td><td data-l="Owing" class="r">${rOwe(x)>0?`<span class="pill p-rd">${ngn(rOwe(x))}</span>`:'-'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No short rests on this date.</div>'}</div>`}
+ return h;
+};
+function roomSheet(id){
+ const r=roomAt(S.rooms.find(x=>x.id===id),WD),n=night(id,WD),c=nightCell(n);
+ const rests=S.rests.filter(x=>x.room===id&&x.date===WD);
+ const stay=n.type==='booked'?`<button type="button" class="btn sm" data-rs="bk">Open booking ${esc(n.b.id)}</button>`:n.type==='walkin'?`<button type="button" class="btn sm" data-rs="wk">Open walk-in</button>`:'';
+ dialog(`${r.name} · ${nice(WD)}`,`<h3 style="font-size:15px;margin:0 0 8px">Tonight</h3><div class="row" style="margin-bottom:6px"><span class="pill ${c.cls}">${c.lab}</span><b>${esc(c.who)}</b><span class="mut">${esc(c.sub)}</span></div>${stay}
+  ${n.type==='free'?`<p class="mut">Free tonight. Standard rate ${ngn(r.rate)}.</p>`:''}${n.type==='ooo'?`<p>Out of order: ${esc(n.bl.reason||'')}</p>`:''}${n.type==='clash'?'<p>Two guests are on this room tonight. Open the bookings and move one.</p>':''}
+  <h3 style="font-size:15px;margin:16px 0 8px">Short rests today</h3>${rests.length?`<table>${rests.map(x=>`<tr class="click" data-rsr="${esc(x.id)}"><td>${esc(x.guest||'Guest')}</td><td class="mut">${esc(x.tin||'')}${x.tout?' to '+esc(x.tout):''}</td><td class="r">${ngn(x.amount)}</td><td class="r">${rOwe(x)>0?`<span class="pill p-rd">owes ${ngn(rOwe(x))}</span>`:'<span class="pill p-wk">Paid</span>'}</td></tr>`).join('')}</table>`:'<p class="mut" style="margin:0">None.</p>'}`,
+ [{label:'Close'},...(n.type==='ooo'?[{label:'Back in use',fn:()=>{api.update('blocks',n.bl.id,{to:WD},'Back in use');render()}}]:[{label:'Add short rest',fn:()=>{setTimeout(()=>{restForm();$('#sr').value=id;$('#sa').value=r.short},50)}}]),...(n.type==='free'?[{label:'Out of order',fn:()=>{setTimeout(()=>blockForm(id),50)}},{label:'Book ahead',fn:()=>{setTimeout(()=>bookingForm(null,{room:id,in:WD}),50)}},{label:'Walk-in tonight',cls:'pri',fn:()=>{setTimeout(()=>walkinForm(id),50)}}]:[])]);
+ const go=f=>{close();setTimeout(f,50)};
+ $('#dbody').querySelectorAll('[data-rs]').forEach(x=>x.addEventListener('click',()=>go(()=>x.dataset.rs==='bk'?bookingCard(n.b.id):walkinForm(id,n.w))));
+ $('#dbody').querySelectorAll('[data-rsr]').forEach(x=>x.addEventListener('click',()=>go(()=>restForm(S.rests.find(y=>y.id===x.dataset.rsr)))));
+}
+
+VIEWS.bar=()=>{
+ const b=barDay(WD),bp=buyPlan(WD),bd=S.bar[WD]||{},edit=ME.role!=='desk';
+ let h=head('Bar day sheet',nice(WD)+' · opening stock is yesterday\'s closing');
+ h+=`<div class="kpis">${kpi('Bar sales',ngn(b.sales),true)}${kpi('Gross profit',ngn(b.gp))}${kpi('Margin',b.sales?Math.round(b.gp/b.sales*100)+'%':'-')}${kpi('Stock value (sell)',ngn(b.stockVal))}${kpi('Buy plan · '+ngn(bp.buyCost)+' at cost',bp.buyCtn+' ctn')}</div>`;
+ const sec=['Drinks','Others'],nc=b.lines.filter(l=>noCost(l.p));
+ if(nc.length)h+=`<div class="panel" style="background:var(--am);color:var(--amI);border-color:transparent"><b>No cost price for ${nc.length} item${nc.length>1?'s':''}:</b> ${nc.map(l=>esc(l.p.name)).join(', ')}. Profit for these is an estimate at ${Math.round(S.settings.amarg*100)}% margin.${ME.role==='owner'?' <a href="#prices" style="color:inherit;font-weight:800">Add cost prices</a>':''}</div>`;
+ const totRow=(rows,lab)=>`<tr style="background:var(--soft)"><td><b>${lab}</b></td><td class="r"><b>${sum(rows,r=>r.open)}</b></td><td class="r"><b>${sum(rows,r=>r.ctn)||''}</b></td><td class="r"><b>${sum(rows,r=>r.sold)||''}</b></td><td class="r"><b>${sum(rows,r=>r.dmg)||''}</b></td><td></td><td class="r"><b>${sum(rows,r=>r.close)}</b></td><td class="r"><b>${ngn(sum(rows,r=>r.sales))}</b></td><td class="r"><b>${ngn(sum(rows,r=>r.gp))}</b></td><td></td></tr>`;
+ h+=sec.map(sc=>{const rows=bp.rows.filter(r=>r.p.section===sc);return`<div class="panel scroll"><h2>${sc}</h2><table class="num"><thead><tr><th>Item</th><th class="r">Open</th><th class="r">Ctn in</th><th class="r">Sold</th><th class="r">Damaged</th><th class="r">Count</th><th class="r">Close</th><th class="r">Sales</th><th class="r">Profit</th><th>Action</th></tr></thead><tbody>${rows.map(r=>{const l=barLine(WD,r.p.id);const varc=r.count==null?'':r.count-r.close;
+  const ac={Out:'p-rd',Low:'p-rd','Top up':'p-am','Slow, hold':'p-fr',OK:'p-wk'}[r.action];
+  const inp=(f,val)=>edit?`<input id="bl-${f}-${r.p.id}" data-bl="${esc(r.p.id)}|${f}" type="number" min="0" step="1" inputmode="numeric" value="${val==null||val===''||val===0&&f!=='count'?'':esc(val)}">`:esc(val||'');
+  return`<tr><td><b>${esc(r.p.name)}</b><div class="mut" style="font-size:12px">${r.p.units}/ctn · ${ngn(r.p.price)} each${noCost(r.p)?'':' · cost '+ngn(r.p.costCtn)+'/ctn'} · ${esc(r.cls)}</div></td><td class="r">${r.open}</td><td class="r">${inp('ctn',l.ctn)}</td><td class="r">${inp('sold',l.sold)}</td><td class="r">${inp('dmg',l.dmg)}</td><td class="r">${inp('count',l.count)}${varc!==''&&varc!==0?`<div class="pill ${varc<0?'p-rd':'p-am'}" style="margin-top:3px">${varc>0?'+':''}${varc}</div>${ME.role==='owner'?`<button type="button" class="btn sm" data-adj="${esc(r.p.id)}" style="margin-top:3px">Accept count</button>`:''}`:''}</td><td class="r"><b>${r.close}</b></td><td class="r">${r.sales?ngn(r.sales):'-'}</td><td class="r">${noCost(r.p)?`<span class="pill p-am" title="No cost price, estimate">${r.sold?ngn(r.gp)+' est.':'No cost'}</span>`:r.sold?ngn(r.gp):'-'}</td><td><span class="pill ${ac}">${r.action}${r.buy?' · '+r.buy+' ctn':''}</span></td></tr>`}).join('')}${totRow(rows,'Total '+sc.toLowerCase())}${sc==='Others'?totRow(bp.rows,'Grand total'):''}</tbody></table></div>`}).join('');
+ h+=`<div class="grid2"><div class="panel"><h2>Bar money today</h2><table class="rec"><tr><td>Bar sales</td><td>${ngn(b.sales)}</td></tr><tr><td>Less sold on credit (bar debts)</td><td>${ngn(-b.credit)}</td></tr><tr><td>Add bar debts repaid</td><td>${ngn(b.repaid)}</td></tr><tr class="t"><td>Money to collect</td><td>${ngn(b.collect)}</td></tr>
+  <tr><td><label for="bcash">Of which cash received</label></td><td>${edit?`<input id="bcash" data-bday="cash" type="number" min="0" value="${esc(bd.cash??'')}">`:ngn(b.cash)}</td></tr><tr><td>So transfers should be</td><td><b>${ngn(b.trExp)}</b></td></tr>
+  <tr><td><label for="bbought">Drinks bought today (amount paid from bank)</label></td><td>${edit?`<input id="bbought" data-bday="bought" type="number" min="0" value="${esc(bd.bought??'')}">`:ngn(b.bought)}</td></tr>
+  <tr><td>Cartons added at cost</td><td>${ngn(b.cartonCost)}${b.bought&&Math.abs(b.bought-b.cartonCost)>1?` <span class="pill p-am">${ngn(b.bought-b.cartonCost)} gap</span>`:''}</td></tr></table></div>
+  <div class="panel"><h2>Buy plan to ${ngn(S.settings.target)}</h2>${bp.rows.filter(r=>r.buy>0).length?`<table>${bp.rows.filter(r=>r.buy>0).map(r=>`<tr><td>${esc(r.p.name)}</td><td class="r">${r.buy} ctn</td><td class="r mut">${r.close} left</td></tr>`).join('')}<tr class="t"><td><b>Total</b></td><td class="r"><b>${bp.buyCtn} ctn</b></td><td class="r"><b>${ngn(bp.buyCost)}</b></td></tr></table><p class="mut">Stock after buying about ${ngn(bp.after)}. Spends the gap to target on the items that run out soonest; out or low items always get enough to clear the reorder level.</p>`:'<p class="mut">Nothing to buy. Stock is at or above target.</p>'}</div></div>`;
+ return h;
+};
+VIEWS.kitchen=()=>{
+ const m=meatDay(WD),md=S.meat[WD]||{},edit=ME.role!=='desk';
+ const f=(k,l)=>`<tr><td><label for="m-${k}">${l}</label></td><td>${edit?`<input id="m-${k}" data-meat="${k}" type="number" min="0" value="${esc(md[k]??'')}">`:esc(md[k]??'')}</td></tr>`;
+ return head('Kitchen and meat',nice(WD)+' · kept separate from the bar')+`<div class="kpis">${kpi('Meat sales',ngn(m.sales),true)}${kpi('Meat profit today',ngn(m.profit))}${kpi('Meat account',ngn(m.aclose))}${kpi('Meat stock left',m.close)}</div>
+ <div class="grid2"><div class="panel"><h2>Meat sales and money</h2><table class="rec">${f('sales','Meat sales today (total ₦)')}<tr><td>Less sold on credit (meat debts)</td><td>${ngn(-m.credit)}</td></tr><tr><td>Add meat debts repaid</td><td>${ngn(m.repaid)}</td></tr><tr class="t"><td>Meat money to collect</td><td>${ngn(m.collect)}</td></tr>${f('cash','Of which cash received')}<tr><td>So meat transfers should be</td><td><b>${ngn(m.trExp)}</b></td></tr></table></div>
+ <div class="panel"><h2>Meat stock</h2><table class="rec"><tr><td>Brought forward</td><td>${m.open}</td></tr>${f('inQty','Restocked today (qty)')}${f('soldQty','Sold or used (qty)')}${f('spoilt','Spoilt or given out (qty)')}<tr class="t"><td>Closing (carried)</td><td>${m.close}</td></tr></table></div></div>
+ <div class="panel"><h2>Meat account (money kept to restock meat)</h2><table class="rec"><tr><td>Brought forward</td><td>${ngn(m.aopen)}</td></tr><tr><td>Add meat money collected</td><td>${ngn(m.collect)}</td></tr>${f('spendBank','Less meat restock / kitchen paid from bank')}${f('spendCash','Less meat restock / kitchen paid in cash')}<tr class="t"><td>Closing (carried)</td><td>${ngn(m.aclose)}</td></tr></table></div>`;
+};
+VIEWS.debts=()=>{
+ const sides=ME.role==='owner'?['BAR','MEAT','ROOMS']:ME.role==='bar'?['BAR','MEAT']:['ROOMS'];if(!sides.includes(SUB.debts))SUB.debts=sides[0];
+ const s=SUB.debts,bal=debtBalances(s,WD),today=S.debts.filter(x=>x.side===s&&x.date===WD);
+ return head('Debts',`${s==='BAR'?'Bar':s==='MEAT'?'Meat':'Rooms'} debtors as at ${nice(WD)}${s==='ROOMS'?'. Walk-ins, short rests and check-outs not fully paid show here by themselves.':''} Tap a name to see or fix its history.`,`<button class="btn" data-dbt="paid">Record payment</button><button class="btn pri" data-dbt="new">New debt</button>`)+`<div class="sub">${sides.map(x=>`<a href="#debts" data-dside="${x}" class="${x===s?'on':''}">${x==='BAR'?'Bar':x==='MEAT'?'Meat':'Rooms'}</a>`).join('')}</div>
+ <div class="kpis">${kpi('Total owed',ngn(sum(bal,d=>Math.max(0,d.bal))),true)}${kpi('People owing',bal.filter(d=>d.bal>0).length)}${kpi('New today',ngn(sum(today.filter(x=>x.type==='new'),x=>x.amount)))}${kpi('Repaid today',ngn(sum(today.filter(x=>x.type==='paid'),x=>x.amount)))}</div>
+ <div class="panel scroll">${bal.length?`<table class="stack"><thead><tr><th>Name</th><th class="r">Balance</th><th>Last activity</th><th></th></tr></thead><tbody>${bal.map(d=>`<tr class="click" data-dhist="${esc(d.name)}"><td data-l="Name"><b>${esc(d.name)}</b></td><td data-l="Balance" class="r">${d.bal>0?`<span class="pill p-rd">${ngn(d.bal)}</span>`:'<span class="pill p-wk">Cleared</span>'}</td><td data-l="Last">${nice(d.last)}</td><td class="r">${d.bal>0?(d.booking?`<button class="btn sm" data-bk="${esc(d.booking)}">Pay on booking</button>`:`<button class="btn sm" data-dpay="${esc(d.name)}|${d.bal}">Paid</button>`):''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nobody owes on this side.</div>'}</div>`;
+};
+VIEWS.expenses=()=>{
+ const xs=S.expenses.filter(x=>x.date===WD&&myAccts().includes(x.account));
+ return head('Expenses',nice(WD),`<button class="btn pri" data-a="exp">Add expense</button>`)+`<div class="panel scroll">${xs.length?`<table class="stack"><thead><tr><th>Account</th><th>Category</th><th>What</th><th>Paid by</th><th class="r">Amount</th></tr></thead><tbody>${xs.map(x=>`<tr class="click" data-exp="${esc(x.id)}"><td data-l="Account">${x.account==='BAR'?'Bar':'Rooms'}</td><td data-l="Category">${esc(x.category)}</td><td data-l="What">${esc(x.details)}</td><td data-l="Paid by">${x.paid==='bank'?'Bank':'Cash'}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td></tr>`).join('')}<tr><td colspan="4"><b>Total</b></td><td class="r"><b>${ngn(sum(xs,x=>x.amount))}</b></td></tr></tbody></table>`:'<div class="empty">No expenses on this date.</div>'}</div>`;
+};
+VIEWS.close=()=>myAccts().map(a=>{
+ const x=acct(a,WD),c=x.c,[bc,bl]=status(x.var,S.settings.tol),[cc,cl]=status(x.cvar,S.settings.tol),ed=(k,l,val)=>`<tr><td><label for="c-${a}-${k}">${l}</label></td><td><input id="c-${a}-${k}" data-close="${a}|${k}" type="number" step="any" value="${esc(val??'')}"></td></tr>`;
+ return head(S.accounts[a].name,'Close the day · '+nice(WD))+`<div class="grid2"><div class="panel"><h2>Bank</h2><table class="rec"><tr><td>Brought forward (yesterday's closing)</td><td>${ngn(x.bf)}</td></tr>${ed('override','Opening override (only if this morning differs)',c.override)}${x.lines.filter(l=>l[0]!=='Cash paid into bank').map(l=>`<tr><td>${l[0]}</td><td>${ngn(l[1])}</td></tr>`).join('')}${ed('banked','Cash paid into bank',c.banked)}${a==='ROOMS'?ed('otherTransfer','Other income by transfer',c.otherTransfer):''}
+ <tr class="t"><td>Expected closing</td><td>${ngn(x.exp)}</td></tr>${ed('bankActual','Actual closing from the bank app',c.bankActual)}</table>
+ <div class="row" style="justify-content:space-between;margin-top:12px"><span class="pill ${bc}" style="font-size:15px;padding:6px 12px">${bl}</span><span class="mut">Carried to tomorrow: ${ngn(x.used)}</span></div></div>
+ <div class="panel"><h2>Cash in hand</h2><table class="rec"><tr><td>Brought forward</td><td>${ngn(x.cbf)}</td></tr>${x.cashLines.filter(l=>l[0]!=='Cash paid into bank').map(l=>`<tr><td>${l[0]}</td><td>${ngn(l[1])}</td></tr>`).join('')}${a==='ROOMS'?ed('otherCash','Other income in cash',c.otherCash):''}<tr><td>Cash paid into bank</td><td>${ngn(-N(c.banked))}</td></tr><tr class="t"><td>Expected cash</td><td>${ngn(x.cexp)}</td></tr>${ed('cashCount','Cash counted',c.cashCount)}</table>
+ <div class="row" style="justify-content:space-between;margin-top:12px"><span class="pill ${cc}" style="font-size:15px;padding:6px 12px">${cl}</span><span class="mut">Carried: ${ngn(x.cused)}</span></div></div></div>`}).join('');
+
+/* reports: one month, one area, sales or profit, laid out as a calendar */
+function dayFig(d){return memo('df'+d,()=>{
+ const r=roomsDay(d),b=barDay(d),m=meatDay(d);
+ const bExp=b.expAll,rExp=r.expAll;
+ return{d,r,b,m,
+  bar:{sales:b.sales,profit:b.gp,units:sum(b.lines,l=>l.sold),exp:bExp,gp:b.gp,loss:b.loss},
+  rooms:{sales:r.income,profit:r.income,sold:r.sold,money:r.cashIn+r.trIn,exp:rExp,rest:r.rests.length},
+  meat:{sales:m.sales,profit:m.profit,exp:0},
+ }})}
+VIEWS.reports=()=>{
+ const months=[];for(let d=S.settings.start;d<=WD;d=add(d,1))if(!months.includes(month(d)))months.push(month(d));
+ const m=SUB.m&&months.includes(SUB.m)?SUB.m:month(WD),area=SUB.area||'all',meas=SUB.meas||'sales';
+ const days=[];for(let d=m+'-01';month(d)===m;d=add(d,1))days.push(d);
+ const live=days.filter(d=>d>=S.settings.start&&d<=WD),F=Object.fromEntries(live.map(d=>[d,dayFig(d)]));
+ const val=d=>{const f=F[d];if(!f)return null;if(area==='all')return f.bar[meas]+f.rooms[meas]+f.meat[meas];return f[area][meas]};
+ const vals=live.map(val),tot=sum(vals,x=>x),avg=live.length?tot/live.length:0,best=live.length?live[vals.indexOf(Math.max(...vals))]:null;
+ const mx=Math.max(1,...vals.map(Math.abs));
+ const nR=S.rooms.filter(r=>r.active).length;
+ const S2=(f)=>sum(live,d=>f(F[d]));
+ let k=[];const lab=meas==='sales'?(area==='rooms'?'Room income':'Sales'):meas==='exp'?'Expenses':'Gross profit';
+ k.push(kpi(lab+' month to date',ngn(tot),true));k.push(kpi('Average per day',ngn(avg)));if(best)k.push(kpi((meas==='exp'?'Highest day · ':'Best day · ')+ngn(val(best)),nice(best)));
+ let below='';
+ if(area==='bar'){const units=S2(f=>f.bar.units),sales=S2(f=>f.bar.sales),gp=S2(f=>f.bar.gp);
+  k.push(kpi('Bottles sold',units.toLocaleString()));k.push(kpi('Bottles per day',(units/Math.max(1,live.length)).toFixed(1)));k.push(kpi('Gross margin',sales?Math.round(gp/sales*100)+'%':'-'));k.push(kpi('Damages (stock lost)',ngn(S2(f=>f.bar.loss))));
+  const it={};live.forEach(d=>F[d].b.lines.forEach(l=>{const x=it[l.p.id]=it[l.p.id]||{p:l.p,u:0,s:0,g:0,nc:false};x.u+=l.sold;x.s+=l.sales;x.g+=l.gp;if(noCost(l.p))x.nc=true}));
+  const items=Object.values(it).sort((a,b)=>b[meas==='sales'?'s':'g']-a[meas==='sales'?'s':'g']);
+  below=`<div class="panel scroll"><h2>Items this month</h2><table class="stack"><thead><tr><th>Item</th><th class="r">Sold</th><th class="r">Per day</th><th class="r">Sales</th><th class="r">Profit</th><th class="r">Margin</th></tr></thead><tbody>${items.map(x=>`<tr><td data-l="Item"><b>${esc(x.p.name)}</b>${x.nc?' <span class="pill p-am">No cost</span>':''}</td><td data-l="Sold" class="r">${x.u}</td><td data-l="Per day" class="r">${(x.u/Math.max(1,live.length)).toFixed(1)}</td><td data-l="Sales" class="r">${ngn(x.s)}</td><td data-l="Profit" class="r">${ngn(x.g)}${x.nc?' est.':''}</td><td data-l="Margin" class="r">${x.s?Math.round(x.g/x.s*100)+'%':'-'}</td></tr>`).join('')}</tbody></table></div>`}
+ else if(area==='rooms'){const sold=S2(f=>f.rooms.sold),nightV=S2(f=>f.r.nightInc);
+  k.push(kpi('Room nights sold',sold));k.push(kpi('Occupancy',Math.round(sold/Math.max(1,live.length*nR)*100)+'%'));k.push(kpi('Average rate',ngn(sold?nightV/sold:0)));k.push(kpi('Short rests',S2(f=>f.rooms.rest)+' · '+ngn(S2(f=>f.r.restInc))));k.push(kpi('Money received',ngn(S2(f=>f.rooms.money))));
+  const byRoom=S.rooms.filter(r=>r.active).map(r=>{const ns=live.filter(d=>['booked','walkin'].includes(night(r.id,d).type));return{r,n:ns.length,v:sum(live,d=>night(r.id,d).charge),rs:S.rests.filter(x=>x.room===r.id&&live.includes(x.date))}});
+  below=`<div class="panel scroll"><h2>By room</h2><table class="stack"><thead><tr><th>Room</th><th class="r">Nights</th><th class="r">Occupancy</th><th class="r">Night income</th><th class="r">Short rests</th><th class="r">Total</th></tr></thead><tbody>${byRoom.map(x=>`<tr><td data-l="Room"><b>${esc(x.r.name)}</b></td><td data-l="Nights" class="r">${x.n}</td><td data-l="Occupancy" class="r">${Math.round(x.n/Math.max(1,live.length)*100)}%</td><td data-l="Night income" class="r">${ngn(x.v)}</td><td data-l="Short rests" class="r">${x.rs.length} · ${ngn(sum(x.rs,y=>y.amount))}</td><td data-l="Total" class="r"><b>${ngn(x.v+sum(x.rs,y=>y.amount))}</b></td></tr>`).join('')}</tbody></table></div>`}
+ else if(area==='meat'){k.push(kpi('Meat sales',ngn(S2(f=>f.meat.sales))));k.push(kpi('Meat profit',ngn(S2(f=>f.meat.profit))))}
+ else{k.push(kpi('Rooms',ngn(S2(f=>f.rooms[meas]))));k.push(kpi('Bar',ngn(S2(f=>f.bar[meas]))));k.push(kpi('Meat',ngn(S2(f=>f.meat[meas]))))}
+ const exps=S.expenses.filter(x=>month(x.date)===m&&x.date<=WD&&x.date>=S.settings.start&&(area==='all'||area==='bar'&&x.account==='BAR'||area==='rooms'&&x.account==='ROOMS'));
+ const cats=S.cats.map(c=>[c,sum(exps.filter(x=>x.category===c),x=>x.amount)]).filter(c=>c[1]>0).sort((a,b)=>b[1]-a[1]);
+ const lead=(pd(m+'-01').getDay()+6)%7;
+ const cell=d=>{const x=val(d),f=F[d];if(x==null)return`<div class="cd off"><span class="dn">${+d.slice(8)}</span></div>`;const a=Math.abs(x)/mx;
+  const sub=area==='bar'?f.bar.units+' sold':area==='rooms'?f.rooms.sold+'/'+nR+' rooms':area==='meat'?'':f.rooms.sold+' rooms · '+f.bar.units+' btl';
+  return`<button class="cd ${SUB.rday===d?'sel':''}" data-rday="${d}" style="background:${x<0?`color-mix(in srgb,var(--rdI) ${Math.round(10+a*35)}%,var(--panel))`:`color-mix(in srgb,#e0b400 ${Math.round(a*60)}%,var(--panel))`}"><span class="dn">${+d.slice(8)}</span><b class="num">${ngn(x)}</b><span class="mut">${sub}</span></button>`};
+ const seg=(key,opts,cur)=>`<div class="seg">${opts.map(([v2,l])=>`<button class="${cur===v2?'on':''}" data-seg="${key}|${v2}">${l}</button>`).join('')}</div>`;
+ let det='';if(SUB.rday&&F[SUB.rday]){const f=F[SUB.rday];det=`<div class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${nice(SUB.rday)}</h2><button class="btn sm" data-goday="${SUB.rday}">Open this day</button></div>
+ <h3 style="font-size:14px;margin:12px 0 4px">Sales</h3><table class="rec"><tr><td>Room income (nights, short rest, fees) · ${f.rooms.sold} of ${nR} rooms</td><td>${ngn(f.rooms.sales)}</td></tr><tr><td>Bar sales · ${f.bar.units} bottles</td><td>${ngn(f.bar.sales)}</td></tr><tr><td>Meat sales</td><td>${ngn(f.meat.sales)}</td></tr><tr class="t"><td>Total sales</td><td>${ngn(f.rooms.sales+f.bar.sales+f.meat.sales)}</td></tr></table>
+ <h3 style="font-size:14px;margin:14px 0 4px">Gross profit</h3><table class="rec"><tr><td>Rooms</td><td>${ngn(f.rooms.profit)}</td></tr><tr><td>Bar (sales less cost of drinks)</td><td>${ngn(f.bar.gp)}</td></tr><tr><td>Meat (sales less restock)</td><td>${ngn(f.meat.profit)}</td></tr><tr class="t"><td>Total gross profit</td><td>${ngn(f.rooms.profit+f.bar.gp+f.meat.profit)}</td></tr></table>
+ <h3 style="font-size:14px;margin:14px 0 4px">Expenses and losses (kept separate)</h3><table class="rec"><tr><td>Room expenses</td><td>${ngn(f.rooms.exp)}</td></tr><tr><td>Bar expenses</td><td>${ngn(f.bar.exp)}</td></tr><tr><td>Bar damages (stock lost, at cost)</td><td>${ngn(f.bar.loss)}</td></tr></table></div>`}
+ SUB.csv=['date,room_income,rooms_sold,bar_sales,bottles,bar_gross_profit,meat_sales,meat_gross_profit,room_expenses,bar_expenses,bar_damages',...live.map(d=>{const f=F[d];return[d,f.rooms.sales,f.rooms.sold,f.bar.sales,f.bar.units,Math.round(f.bar.gp),f.meat.sales,f.meat.profit,f.rooms.exp,f.bar.exp,Math.round(f.bar.loss)].join(',')})].join('\n');
+ return head('Reports',`${mname(m)} · ${live.length} day${live.length===1?'':'s'} recorded to ${nice(live[live.length-1]||WD)}`,`<select id="rmon" style="width:auto">${opt(months.map(x=>[x,mname(x)]),m)}</select><button class="btn" data-a="csv">Copy daily CSV</button>`)+
+ `<div class="row" style="margin-bottom:14px;gap:12px">${seg('area',[['all','Whole business'],['rooms','Rooms'],['bar','Bar'],['meat','Meat']],area)}${seg('meas',[['sales',area==='rooms'?'Income':'Sales'],['profit','Gross profit'],['exp','Expenses']],meas)}</div>
+ <div class="kpis">${k.join('')}</div>
+ <div class="grid2"><div class="panel"><h2>${lab} day by day</h2><div class="cal7">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="wd2">${x}</div>`).join('')}${'<div></div>'.repeat(lead)}${days.map(cell).join('')}</div><p class="mut" style="font-size:13px;margin:10px 0 0">${meas==='profit'?'Gross profit: bar sales less the cost of the drinks sold; meat sales less meat restock; rooms have no cost of sale, so it equals room income. Expenses are not taken off here.':meas==='exp'?'Expenses only (diesel, salaries, repairs and so on). Not mixed with sales.':'Rooms income counts each night on the night it is stayed.'} Tap a day for its breakdown.</p></div>
+ <div>${det}<div class="panel"><h2>Expenses by category</h2>${cats.length?`<div class="bars">${cats.map(c=>`<div class="b"><span>${esc(c[0])}</span><span class="t"><i style="width:${c[1]/cats[0][1]*100}%"></i></span><span class="num nw">${ngn(c[1])}</span></div>`).join('')}</div>`:'<p class="mut">No expenses this month.</p>'}</div></div></div>${below}`;
+};
+VIEWS.prices=()=>{
+ const hrow=(h,fmt)=>h.map(x=>`<div class="nw" style="font-size:13px">${x.from==='2000-01-01'?'Start':nice(x.from)} to ${x.to?nice(x.to):'<b>now</b>'}: ${fmt(x)}</div>`).join('');
+ const prow=p=>{const c=at(p,WD);return`<tr><td><b>${esc(p.name)}</b><div class="mut" style="font-size:12px">${esc(p.section)} · ${p.units}/ctn</div></td><td class="r">${ngn(c.price)}</td><td class="r">${noCost(c)?'<span class="pill p-am">No cost price</span>':ngn(c.costCtn)}</td><td class="r">${noCost(c)?'-':Math.round((1-c.costCtn/Math.max(1,p.units)/Math.max(1,c.price))*100)+'%'}</td><td>${p.hist.length>1?`<details><summary class="mut" style="cursor:pointer;font-size:13px">${p.hist.length} prices</summary>${hrow(p.hist,x=>ngn(x.price)+' · cost '+ngn(x.costCtn))}</details>`:'<span class="mut" style="font-size:13px">One price</span>'}</td><td class="r"><button class="btn sm" data-price="product|${esc(p.id)}">Change</button></td></tr>`};
+ const nc=S.products.filter(p=>p.active&&noCost(at(p,WD)));
+ return head('Prices','Each price has a start date. When it changes, the old one gets an end date, so past days and reports keep the price that was live then.')+
+ (nc.length?`<div class="panel" style="background:var(--am);color:var(--amI);border-color:transparent"><b>${nc.length} item${nc.length>1?'s have':' has'} no cost price:</b> ${nc.map(p=>esc(p.name)).join(', ')}. Their profit is only an estimate until you add one.</div>`:'')+
+ `<div class="panel scroll"><h2>Rooms</h2><table><thead><tr><th>Room</th><th class="r">Night rate</th><th class="r">Short rest</th><th>History</th><th></th></tr></thead><tbody>${S.rooms.map(r=>{const c=roomAt(r,WD);return`<tr><td><b>${esc(r.name)}</b></td><td class="r">${ngn(c.rate)}</td><td class="r">${ngn(c.short)}</td><td>${r.hist.length>1?`<details><summary class="mut" style="cursor:pointer;font-size:13px">${r.hist.length} rates</summary>${hrow(r.hist,x=>ngn(x.rate)+' · short '+ngn(x.short))}</details>`:'<span class="mut" style="font-size:13px">One rate</span>'}</td><td class="r"><button class="btn sm" data-price="room|${esc(r.id)}">Change</button></td></tr>`}).join('')}</tbody></table><p class="mut" style="font-size:14px">Bookings keep the rate agreed when they were made.</p></div>`+
+ ['Drinks','Others'].map(sc=>`<div class="panel scroll"><h2>${sc}</h2><table><thead><tr><th>Item</th><th class="r">Sell price</th><th class="r">Cost / ctn</th><th class="r">Margin</th><th>History</th><th></th></tr></thead><tbody>${S.products.filter(p=>p.active&&p.section===sc).map(prow).join('')}</tbody></table></div>`).join('');
+};
+function priceForm(kind,id){
+ const o=(kind==='room'?S.rooms:S.products).find(x=>x.id===id),c=kind==='room'?roomAt(o,WD):at(o,WD);
+ dialog((kind==='room'?'New rate · ':'New price · ')+o.name,`<p class="mut">The current one ends the day before the start date. Days before keep the old ${kind==='room'?'rate':'price'}.</p>${dt('pf','Starts on',WD)}<div class="f2">${kind==='room'?num('p1','Night rate',c.rate)+num('p2','Short rest',c.short):num('p1','Sell price (each)',c.price)+num('p2','Cost per carton',c.costCtn||'')}</div>`,
+ [{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(!v('pf'))return derr('Pick the start date.');if(v('p1')===''||N(v('p1'))<0)return derr('Type the price.');
+  const err=setPrice(kind,id,v('pf'),kind==='room'?{rate:N(v('p1')),short:N(v('p2'))}:{price:N(v('p1')),costCtn:N(v('p2'))});if(err)return derr(err);toast('Saved from '+nice(v('pf')));render()}}]);
+}
+VIEWS.settings=()=>{
+ const s=S.settings;
+ return head('Settings','Owner only')+`<div class="grid2"><div class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Rooms</h2><a class="btn sm" href="#prices">Change rates</a></div><table><thead><tr><th>Room</th><th class="r">Night</th><th class="r">Short rest</th><th>In use</th></tr></thead><tbody>${S.rooms.map(r=>`<tr><td><input id="rn-${r.id}" data-room-f="${r.id}|name" value="${esc(r.name)}" style="max-width:90px;text-align:left"></td><td class="r">${ngn(roomAt(r,WD).rate)}</td><td class="r">${ngn(roomAt(r,WD).short)}</td><td><input type="checkbox" data-room-f="${r.id}|active" ${r.active?'checked':''} style="min-height:20px;width:20px"></td></tr>`).join('')}</tbody></table><button class="btn sm" data-a="addroom" style="margin-top:10px">Add room</button></div>
+ <div class="panel"><h2>Targets and checks</h2><table class="rec">${[['target','Target bar stock value (₦)'],['look','Average sales look-back (days)'],['lead','Supplier lead time (days)'],['z','Safety factor'],['slow','Slow mover below (per day)'],['fast','Fast mover from (per day)'],['amarg','Assumed margin without cost (0.37 = 37%)'],['tol','Bank and cash tolerance (₦)']].map(([k,l])=>`<tr><td><label for="s-${k}">${l}</label></td><td><input id="s-${k}" data-set="${k}" type="number" step="any" value="${esc(s[k])}"></td></tr>`).join('')}<tr><td><label for="s-hotel">Business name</label></td><td><input id="s-hotel" data-set="hotel" value="${esc(s.hotel)}" style="max-width:200px;text-align:left"></td></tr></table></div></div>
+ <div class="panel scroll"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bar products</h2><div class="row"><a class="btn sm" href="#prices">Change prices</a><button class="btn sm" data-a="addprod">Add product</button></div></div><table><thead><tr><th>Name</th><th>Section</th><th class="r">Price</th><th class="r">Cost / ctn</th><th class="r">Per ctn</th><th class="r">Opening</th><th>In use</th></tr></thead><tbody>${S.products.map(p=>`<tr><td><input id="pn-${p.id}" data-prod="${p.id}|name" value="${esc(p.name)}" style="max-width:170px;text-align:left"></td><td><select data-prod="${p.id}|section" style="min-height:36px;width:auto">${opt(['Drinks','Others'],p.section)}</select></td><td class="r">${ngn(at(p,WD).price)}</td><td class="r">${noCost(at(p,WD))?'<span class="pill p-am">No cost</span>':ngn(at(p,WD).costCtn)}</td>${['units','open'].map(k=>`<td class="r"><input id="p${k}-${p.id}" data-prod="${p.id}|${k}" type="number" value="${esc(p[k])}"></td>`).join('')}<td><input type="checkbox" data-prod="${p.id}|active" ${p.active?'checked':''} style="min-height:20px;width:20px"></td></tr>`).join('')}</tbody></table><p class="mut">Opening = stock on the morning of ${nice(s.start)}. Prices and costs are changed on the Prices page, with the date they start.</p></div>
+ <div class="grid2"><div class="panel"><h2>People and PINs</h2><table>${S.users.map(u=>`<tr><td><input id="un-${u.id}" data-user="${u.id}|name" value="${esc(u.name)}" style="max-width:150px;text-align:left"></td><td><select data-user="${u.id}|role" style="min-height:36px;width:auto">${opt(Object.entries(ROLES),u.role)}</select></td><td><input id="up-${u.id}" data-user="${u.id}|pin" value="${REMOTE?'':esc(u.pin)}" placeholder="${REMOTE?'New PIN':''}" inputmode="numeric" style="max-width:90px"></td></tr>`).join('')}</table><button class="btn sm" data-a="adduser" style="margin-top:10px">Add person</button></div>
+ <div class="panel"><h2>Expense categories</h2><textarea id="cats" rows="6">${esc(S.cats.join('\n'))}</textarea><button class="btn sm" data-a="savecats" style="margin-top:8px">Save categories</button>
+ <h2 style="margin-top:16px">Records start</h2><div class="row" style="margin-bottom:8px"><input id="sstart" type="date" value="${esc(s.start)}" style="width:auto"><button class="btn sm" data-a="movestart">Move start</button></div><p class="mut" style="margin:0 0 12px;font-size:14px">To enter past days, move the start back. Opening figures load from the Excel closing for the day before.</p><h2 style="margin-top:16px">Opening balances (${nice(add(s.start,-1))} closing)</h2><table class="rec">${['BAR','ROOMS'].map(a=>`<tr><td>${esc(S.accounts[a].name)} bank</td><td><input id="ob-${a}" data-open="${a}|bank" type="number" value="${S.accounts[a].bank}"></td></tr><tr><td>${esc(S.accounts[a].name)} cash</td><td><input id="oc-${a}" data-open="${a}|cash" type="number" value="${S.accounts[a].cash}"></td></tr>`).join('')}<tr><td>Meat account</td><td><input id="om" data-mo="account" type="number" value="${S.meatOpen.account}"></td></tr><tr><td>Meat stock</td><td><input id="oms" data-mo="stock" type="number" value="${S.meatOpen.stock}"></td></tr></table></div></div>
+ <div class="panel"><h2>Backup</h2><p class="mut">${REMOTE?'Saved to Google Sheets. Every phone sees the same records. A backup copy is still handy.':'While testing, data lives only in this browser. Copy a backup often.'}</p><div class="row"><button class="btn" data-a="backup">Copy backup</button>${REMOTE?'':'<button class="btn" data-a="restore">Restore from backup</button><button class="btn dan" data-a="reset">Reset to Excel starting point</button>'}</div></div>
+ <details class="panel"><summary style="font-weight:800;cursor:pointer">Audit log (last 200)</summary><div class="scroll"><table>${S.audit.slice(0,200).map(a=>`<tr><td class="nw mut">${esc(new Date(a.ts).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(a.user)}</td><td>${esc(a.action)}</td><td class="mut">${esc(a.ref)}</td></tr>`).join('')}</table></div></details>`;
+};
+
+/* ================= events ================= */
+const V=$('#view');
+V.addEventListener('click',e=>{
+ const t=e.target.closest('[data-seg],[data-rday],[data-goday],[data-price],[data-dhist],[data-adj],[data-a],[data-room],[data-bk],[data-sub],[data-cal],[data-rest],[data-exp],[data-dbt],[data-dpay],[data-dside]');if(!t)return;
+ if(t.dataset.adj){const pid=t.dataset.adj,row=barStock(WD)[WD][pid],cur=barLine(WD,pid),adj=N(cur.adj)+(N(cur.count)-row.close);api.day('bar',WD,{lines:{...((S.bar[WD]||{}).lines||{}),[pid]:{...cur,adj}}},'Accepted stock count (adjustment '+adj+')');toast('Count accepted. Adjustment of '+adj+' logged.');render();return}
+ if(t.dataset.sub){e.preventDefault();SUB.rooms=t.dataset.sub;render();return}
+ if(t.dataset.dside){e.preventDefault();SUB.debts=t.dataset.dside;render();return}
+ if(t.dataset.room){roomSheet(t.dataset.room);return}
+ if(t.dataset.bk){bookingCard(t.dataset.bk);return}
+ if(t.dataset.cal){const [r,d]=t.dataset.cal.split('|');bookingForm(null,{room:r,in:d});return}
+ if(t.dataset.rest){restForm(S.rests.find(x=>x.id===t.dataset.rest));return}
+ if(t.dataset.exp){expenseForm(null,S.expenses.find(x=>x.id===t.dataset.exp));return}
+ if(t.dataset.dbt){debtForm(SUB.debts,t.dataset.dbt);return}
+ if(t.dataset.seg){const [k2,v2]=t.dataset.seg.split('|');SUB[k2]=v2;render();return}
+ if(t.dataset.rday){SUB.rday=SUB.rday===t.dataset.rday?null:t.dataset.rday;render();return}
+ if(t.dataset.goday){WD=t.dataset.goday;$('#wdate').value=WD;location.hash='today';render();return}
+ if(t.dataset.price){const [k,id]=t.dataset.price.split('|');priceForm(k,id);return}
+ if(t.dataset.dhist&&!e.target.closest('button')){debtHistory(SUB.debts,t.dataset.dhist);return}
+ if(t.dataset.dpay){const [n,a]=t.dataset.dpay.split('|');debtForm(SUB.debts,'paid',n,a);return}
+ const a=t.dataset.a;
+ if(a==='newbk')bookingForm();
+ if(a==='rest')restForm();
+ if(a==='exp')expenseForm(myAccts()[0]);
+ if(a==='csv'){navigator.clipboard?.writeText(SUB.csv).then(()=>toast('Daily figures copied. Paste into Excel.'),()=>dialog('Daily figures',`<textarea rows="12">${esc(SUB.csv)}</textarea>`,[{label:'Close'}]))}
+ if(a==='addroom'){const id='R'+(S.rooms.length+1);api.add('rooms',{id,name:id,rate:15000,short:8000,active:true,hist:[{from:'2000-01-01',to:'',rate:15000,short:8000}]},'Added room');render()}
+ if(a==='addprod'){api.add('products',{id:uid('P'),name:'New product',section:'Drinks',units:12,price:0,costCtn:0,open:0,avg:0,sd:0,active:true,hist:[{from:'2000-01-01',to:'',price:0,costCtn:0}]},'Added product');render()}
+ if(a==='adduser'){api.add('users',{id:uid('u'),name:'New person',role:'desk',pin:String(Math.floor(1000+Math.random()*9000))},'Added person');render()}
+ if(a==='movestart'){const d=v('sstart');if(d&&d!==S.settings.start)startDialog(d)}
+ if(a==='savecats'){S.cats=v('cats').split('\n').map(x=>x.trim()).filter(Boolean);api.log('Changed categories');api.persist();toast('Categories saved')}
+ if(a==='backup'){const j=JSON.stringify(S);navigator.clipboard?.writeText(j).then(()=>toast('Backup copied. Paste it into a note or email to keep it.'),()=>dialog('Backup',`<p class="mut">Select all and copy this text.</p><textarea rows="10">${esc(j)}</textarea>`,[{label:'Close'}]))}
+ if(a==='restore')dialog('Restore from backup',`<p>Paste a backup. It replaces everything in this browser.</p><textarea id="rj" rows="10"></textarea>`,[{label:'Cancel'},{label:'Restore',cls:'pri dan',fn:()=>{try{const o=JSON.parse(v('rj'));if(!o.settings||!o.bookings)throw 0;S=o;api.log('Restored backup');api.persist();toast('Backup restored');render()}catch(er){return derr('That is not a HotelOps backup.')}}}]);
+ if(a==='reset')dialog('Reset',`<p>Go back to the Excel starting point (5 Dec closing). Everything typed in this browser is lost unless you copied a backup.</p>`,[{label:'Cancel'},{label:'Reset',cls:'pri dan',fn:()=>{S=seed();api.persist();toast('Reset done');render()}}]);
+});
+V.addEventListener('change',e=>{
+ const t=e.target,d=t.dataset;const val=t.type==='checkbox'?t.checked:t.value;
+ if(d.bl){const [pid,f]=d.bl.split('|');const p=S.products.find(x=>x.id===pid);const cur=barLine(WD,pid),nv={...cur,[f]:val===''?'':N(val)};
+  if(N(nv.sold)+N(nv.dmg)>barStock(WD)[WD][pid].open+N(nv.ctn)*N(p.units)+N(nv.adj)){toast(`${p.name}: only ${barStock(WD)[WD][pid].open+N(nv.ctn)*N(p.units)} available. Add cartons or check the count.`);t.value=cur[f]??'';return}
+  const lines={...((S.bar[WD]||{}).lines||{}),[pid]:nv};api.day('bar',WD,{lines},'Bar sheet '+p.name+' '+f);render();return}
+ if(d.bday){api.day('bar',WD,{[d.bday]:val===''?'':N(val)},'Bar money '+d.bday);render();return}
+ if(d.meat){api.day('meat',WD,{[d.meat]:val===''?'':N(val)},'Meat '+d.meat);render();return}
+ if(d.close){const [a,k]=d.close.split('|');api.day('close',a+'|'+WD,{[k]:val===''?'':N(val)},'Close the day '+k);render();return}
+ if(d.set){S.settings[d.set]=d.set==='hotel'?val:N(val);api.log('Setting '+d.set);api.persist();$('#hname').textContent=S.settings.hotel;render();return}
+ if(d.roomF){const [id,k]=d.roomF.split('|');api.update('rooms',id,{[k]:k==='name'?val:k==='active'?val:N(val)},'Room setting');render();return}
+ if(d.prod){const [id,k]=d.prod.split('|');api.update('products',id,{[k]:['name','section'].includes(k)?val:k==='active'?val:N(val)},'Product setting');render();return}
+ if(d.user){const [id,k]=d.user.split('|');if(k==='pin'&&!/^\d{4,8}$/.test(val)){toast('PIN must be 4 to 8 numbers.');return}api.update('users',id,{[k]:val},k==='pin'?'Changed PIN':'Person setting');if(k==='pin')toast('PIN changed');render();return}
+ if(d.open){const [a,k]=d.open.split('|');S.accounts[a][k]=N(val);api.log('Opening balance '+a+' '+k);api.persist();render();return}
+ if(d.mo){S.meatOpen[d.mo]=N(val);api.log('Meat opening '+d.mo);api.persist();render();return}
+ if(t.id==='bfilt'){SUB.bf=val;render()}
+ if(t.id==='rmon'){SUB.m=val;render()}
+});
+V.addEventListener('input',e=>{if(e.target.id==='bq'){SUB.q=e.target.value;clearTimeout(SUB.qt);SUB.qt=setTimeout(render,250)}});
+
+/* test hook for the automated checks */
+/* ================= server mode: Google Sheets through the /api functions ================= */
+const TOK={get(){try{return localStorage.getItem('hotelops_token')||''}catch(e){return''}},set(t){try{t?localStorage.setItem('hotelops_token',t):localStorage.removeItem('hotelops_token')}catch(e){}}};
+async function call(path,opt={}){const r=await fetch('/api/'+path,{...opt,headers:{'content-type':'application/json',...(TOK.get()?{authorization:'Bearer '+TOK.get()}:{}),...(opt.headers||{})}});let j={};try{j=await r.json()}catch(e){}if(r.status===401&&path!=='login'){TOK.set('');ME=null;showLogin();throw new Error('Please sign in again.')}if(!r.ok)throw new Error(j.error||('Server error '+r.status));return j}
+const META_KEYS=['settings','accounts','meatOpen','cats','xlDone'];
+function flatten(X){
+ const T={Meta:META_KEYS.filter(k=>X[k]!==undefined).map(k=>({id:k,value:X[k]})),Users:X.users.map(u=>{const o={...u};if(!o.pin)delete o.pin;return o}),Rooms:X.rooms,Products:X.products,Bookings:X.bookings,Blocks:X.blocks,Walkins:X.walkins,ShortRests:X.rests,Payments:X.payments,Debts:X.debts,Expenses:X.expenses,BarDays:[],BarLines:[],MeatDays:[],DayClose:[]};
+ Object.entries(X.bar).forEach(([d,b])=>{const{lines,...rest}=b;T.BarDays.push({id:d,date:d,...rest});Object.entries(lines||{}).forEach(([pid,l])=>T.BarLines.push({id:d+'|'+pid,date:d,product:pid,...l}))});
+ Object.entries(X.meat).forEach(([d,m])=>T.MeatDays.push({id:d,date:d,...m}));
+ Object.entries(X.close).forEach(([k,c])=>{const[a,d]=k.split('|');T.DayClose.push({id:k,account:a,date:d,...c})});
+ return T;
+}
+function unflatten(T){
+ const X={...seed(),users:[],bookings:[],blocks:[],walkins:[],rests:[],payments:[],debts:[],expenses:[],bar:{},meat:{},close:{},audit:[]};
+ (T.Meta||[]).forEach(m=>{X[m.id]=m.value});
+ X.users=T.Users||[];if(T.Rooms&&T.Rooms.length)X.rooms=T.Rooms;if(T.Products&&T.Products.length)X.products=T.Products;
+ X.bookings=T.Bookings||[];X.blocks=T.Blocks||[];X.walkins=T.Walkins||[];X.rests=T.ShortRests||[];X.payments=T.Payments||[];X.debts=T.Debts||[];X.expenses=T.Expenses||[];
+ const strip=(o,ks)=>{const r={...o};ks.forEach(k=>delete r[k]);return r};
+ (T.BarDays||[]).forEach(b=>{X.bar[b.id]={...strip(b,['id','date']),lines:{}}});
+ (T.BarLines||[]).forEach(l=>{const d=l.date;X.bar[d]=X.bar[d]||{lines:{}};X.bar[d].lines[l.product]=strip(l,['id','date','product'])});
+ (T.MeatDays||[]).forEach(m=>{X.meat[m.id]=strip(m,['id','date'])});
+ (T.DayClose||[]).forEach(c=>{X.close[c.id]=strip(c,['id','account','date'])});
+ X.audit=(T.Audit||[]).map(a=>({ts:a.ts,user:a.user,action:a.action,ref:a.ref,sent:true}));
+ return X;
+}
+const snap=X=>{const T=flatten(X),o={};Object.entries(T).forEach(([t,rs])=>{o[t]={};rs.forEach(r=>{o[t][r.id]=JSON.stringify(r)})});return o};
+const Sync={base:null,busy:false,again:false,t:null,err:'',
+ load(){try{this.base=JSON.parse(localStorage.getItem(RKEY+'_base')||'null')}catch(e){this.base=null}},
+ save(){try{localStorage.setItem(RKEY+'_base',JSON.stringify(this.base))}catch(e){}},
+ changes(){const now=snap(S),ch=[];Object.keys(now).forEach(t=>{const b=(this.base&&this.base[t])||{};Object.entries(now[t]).forEach(([id,j])=>{if(b[id]!==j)ch.push({table:t,id,rec:JSON.parse(j),isNew:t==='Bookings'&&!(id in b)})});Object.keys(b).forEach(id=>{if(!(id in now[t]))ch.push({table:t,id,del:true})})});return{ch,now}},
+ pending(){return this.changes().ch.length+S.audit.filter(a=>!a.sent).length},
+ soon(){clearTimeout(this.t);this.t=setTimeout(()=>this.run(),400);this.chip()},
+ chip(){const e=$('#sync');if(!e)return;const n=this.pending();e.hidden=!REMOTE;e.textContent=this.err?'Not saved · '+n+' waiting':this.busy||n?'Saving…':'Saved';e.className='who '+(this.err?'p-rd':n?'p-am':'p-wk')},
+ async run(){if(!REMOTE||!ME)return;if(this.busy){this.again=true;return}
+  const {ch,now}=this.changes(),aud=S.audit.filter(a=>!a.sent);if(!ch.length&&!aud.length){this.err='';this.chip();return}
+  this.busy=true;this.chip();
+  try{const r=await call('sync',{method:'POST',body:JSON.stringify({changes:ch.map(c=>{if(c.table==='Users'&&c.rec)return c;return c}),audit:aud.map(a=>({ts:a.ts,action:a.action,ref:a.ref,before:a.before}))})});
+   aud.forEach(a=>{a.sent=true;delete a.before});
+   this.base=this.base||{};ch.forEach(c=>{this.base[c.table]=this.base[c.table]||{};if(c.del)delete this.base[c.table][c.id];else this.base[c.table][c.id]=now[c.table][c.id]});
+   S.users.forEach(u=>{if(u.pin){delete u.pin;(this.base.Users||{})[u.id]=JSON.stringify(flatten(S).Users.find(x=>x.id===u.id))}});
+   this.save();try{localStorage.setItem(RKEY,JSON.stringify(S))}catch(e){}this.err='';
+   if((r.refused&&r.refused.length)||(r.conflicts&&r.conflicts.length)){const msg=(r.conflicts||[]).length?'Someone else saved '+r.conflicts.map(c=>c.id).join(', ')+' at the same time. Your copy was refreshed; please enter it again.':'Some changes were not allowed for your role and were undone.';dialog('Not saved',`<p>${esc(msg)}</p>`,[{label:'OK'}]);await pull(true)}
+  }catch(e){this.err=e.message;setTimeout(()=>this.run(),15000)}
+  this.busy=false;this.chip();if(this.again){this.again=false;this.run()}
+ }};
+async function pull(force){
+ if(!REMOTE||!TOK.get())return;if(!force&&(Sync.pending()||$('#dlg').open||(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))))return;
+ const r=await call('state');S=unflatten(r.tables);migrate();Sync.base=snap(S);Sync.save();try{localStorage.setItem(RKEY,JSON.stringify(S))}catch(e){}
+ ME={...r.me};CACHE={};VER++;if(!$('#app').hidden)render();Sync.chip();
+}
+async function probe(){if(!/^https?:$/.test(location.protocol))return null;try{const c=new AbortController();setTimeout(()=>c.abort(),4000);const r=await fetch('/api/health',{signal:c.signal});if(!r.ok)return null;const j=await r.json();return j&&j.ok?j:null}catch(e){return null}}
+async function start(){
+ const h=await probe();
+ if(!h||!h.configured){boot();return}
+ REMOTE=true;Sync.load();
+ document.querySelector('.bar1').insertAdjacentHTML('beforeend','<span id="sync" class="who" hidden></span>');
+ if(!h.ready){showSetup();return}
+ try{const c=localStorage.getItem(RKEY);if(c){S=JSON.parse(c);migrate()}}catch(e){}
+ if(!S){S=seed();migrate()}
+ if(TOK.get()){try{await pull(true);WD=today()<S.settings.start?S.settings.start:today();showApp();setInterval(()=>pull().catch(()=>{}),60000);return}catch(e){}}
+ showLoginRemote();
+}
+async function showLoginRemote(){
+ $('#app').hidden=true;$('#login').hidden=false;$('#lpin').value='';
+ try{const r=await call('users');$('#luser').innerHTML=r.users.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} (${ROLES[u.role]})</option>`).join('')}catch(e){$('#lerr').textContent=e.message;$('#lerr').hidden=false}
+ document.querySelector('#lform p.mut').textContent='Connected to the hotel database.';
+}
+function showSetup(){
+ $('#app').hidden=true;$('#login').hidden=false;
+ $('#lform').outerHTML=`<form class="lcard" id="sform"><div class="mark">H</div><h1 style="font-size:24px">Set up the database</h1><p class="mut" style="margin:4px 0 16px">One time only. This fills your Google Sheet.</p><div id="serr" class="err" hidden></div>
+ ${fld('skey','Setup key (the SETUP_KEY you put in Vercel)','<input id="skey" type="password" required>')}
+ ${fld('sp1','Owner PIN','<input id="sp1" inputmode="numeric" required pattern="\\d{4,8}">')}${fld('sp2','Front desk PIN','<input id="sp2" inputmode="numeric" required pattern="\\d{4,8}">')}${fld('sp3','Bar PIN','<input id="sp3" inputmode="numeric" required pattern="\\d{4,8}">')}
+ ${fld('ssrc','Start with',`<select id="ssrc"><option value="excel">Excel records from 1 Dec (clean start)</option>${localStorage.getItem(KEY)?'<option value="browser">What I typed in this browser while testing</option>':''}</select>`)}
+ <button class="btn pri" style="width:100%;justify-content:center" type="submit">Set up</button></form>`;
+ $('#sform').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;b.textContent='Setting up…';
+  try{if(v('ssrc')==='browser'){S=JSON.parse(localStorage.getItem(KEY));migrate()}else{S=seed();migrate();moveStart('2026-12-01')}
+   S.users=[{id:'u1',name:'Owner',role:'owner',pin:v('sp1')},{id:'u2',name:'Front desk',role:'desk',pin:v('sp2')},{id:'u3',name:'Bar',role:'bar',pin:v('sp3')}];
+   const T=flatten(S);T.Users=S.users;delete T.Audit;
+   await call('setup',{method:'POST',body:JSON.stringify({setupKey:v('skey'),tables:T})});
+   S.users.forEach(u=>delete u.pin);
+   toast('Database ready. Sign in.');setTimeout(()=>location.reload(),900);
+  }catch(er){$('#serr').textContent=er.message;$('#serr').hidden=false;b.disabled=false;b.textContent='Set up'}});
+}
+window.__hotel={moveStart,flatten,unflatten,get REMOTE(){return REMOTE},Sync,pull,get S(){return S},api,night,bLeft,barDay,meatDay,acct,buyPlan,roomsDay,clashFor,setWD:d=>{WD=d},seed,debtBalances};
+start();
+}
+</script>
+</body>
+</html>

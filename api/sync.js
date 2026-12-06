@@ -1,0 +1,29 @@
+import { guard, readToken, readTables, writeRecords, appendAudit, canWrite, hashPin, TABLES, body, send } from './_lib.js';
+// Receives the changes a device made. Checks each one against the signed-in person's role.
+export default async function handler(req, res) {
+  if (!guard(res)) return;
+  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+  const me = readToken(req); if (!me) return send(res, 401, { error: 'Please sign in again.' });
+  try {
+    const { changes = [], audit = [] } = await body(req);
+    const tabs = [...new Set(changes.map(c => c.table))].filter(t => TABLES[t] && t !== 'Audit');
+    const cur = tabs.length ? await readTables(tabs) : {};
+    const ok = [], refused = [], conflicts = [];
+    for (const c of changes) {
+      if (!TABLES[c.table] || c.table === 'Audit' || c.id == null) { refused.push({ ...c, why: 'unknown' }); continue; }
+      const ex = (cur[c.table] || []).find(x => x.rec.id === String(c.id) && !x.rec.deleted);
+      if (c.isNew && ex) { conflicts.push({ table: c.table, id: c.id }); continue; }
+      if ((ex && !canWrite(me.role, c.table, ex.rec)) || (!c.del && !canWrite(me.role, c.table, c.rec))) { refused.push({ table: c.table, id: c.id, why: 'role' }); continue; }
+      if (c.table === 'Users' && !c.del) {
+        const r = { ...c.rec }; if (r.pin) { r.pin_hash = hashPin(r.pin); } else if (ex) r.pin_hash = ex.rec.pin_hash; delete r.pin;
+        if (!r.pin_hash) { refused.push({ table: c.table, id: c.id, why: 'A new person needs a PIN.' }); continue; }
+        ok.push({ ...c, rec: r }); continue;
+      }
+      ok.push(c);
+    }
+    if (ok.length) await writeRecords(ok, me.name);
+    const stamp = new Date().toISOString();
+    await appendAudit(audit.slice(0, 500).map((a, i) => ({ id: 'A' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5), ts: a.ts || stamp, user: me.name, role: me.role, action: String(a.action || '').slice(0, 300), ref: String(a.ref || '').slice(0, 300), before: String(a.before || '').slice(0, 1000) })));
+    send(res, 200, { saved: ok.length, refused, conflicts });
+  } catch (e) { send(res, 500, { error: e.message }); }
+}
