@@ -31,6 +31,7 @@ export const TABLES = {
   BarLines: ['id', 'date', 'product', 'ctn', 'sold', 'dmg', 'adj', 'count'],
   MeatDays: ['id', 'date', 'sales', 'cash', 'inQty', 'soldQty', 'spoilt', 'spendBank', 'spendCash', 'src'],
   DayClose: ['id', 'account', 'date', 'bankActual', 'override', 'banked', 'cashCount', 'otherCash', 'otherTransfer', 'src'],
+  Receipts: ['id', 'no', 'date', 'kind', 'ref', 'guest', 'amount', 'by', 'src'],
   Audit: ['id', 'ts', 'user', 'role', 'action', 'ref', 'before'],
 };
 const cols = t => [...TABLES[t], ...SYS];
@@ -99,14 +100,21 @@ export async function ensureTabs() {
   return missing;
 }
 export async function readTables(names = Object.keys(TABLES)) {
-  const j = await g('/values:batchGet?' + names.map(n => 'ranges=' + q(n + '!A2:ZZ')).join('&') + '&valueRenderOption=UNFORMATTED_VALUE');
+  let j;
+  try { j = await readRaw(names); }
+  catch (e) { if (!/parse range/i.test(e.message)) throw e; await ensureTabs(); TABS_OK = true; j = await readRaw(names); } // a newer tab not yet in the sheet
   const out = {};
   names.forEach((n, i) => { const rows = (j.valueRanges && j.valueRanges[i] && j.valueRanges[i].values) || []; out[n] = rows.map((r, k) => ({ rec: fromRow(n, r), row: k + 2 })).filter(x => x.rec.id); });
   return out;
 }
+async function readRaw(names) {
+  return g('/values:batchGet?' + names.map(n => 'ranges=' + q(n + '!A2:ZZ')).join('&') + '&valueRenderOption=UNFORMATTED_VALUE');
+}
 // write many records: upsert by id; deletes are soft (row kept, "deleted" stamped)
+let TABS_OK = false;
 export async function writeRecords(changes, user) {
   const tabs = [...new Set(changes.map(c => c.table))];
+  if (!TABS_OK) { await ensureTabs(); TABS_OK = true; } // adds any new tab (e.g. Receipts) to older sheets
   const cur = await readTables(tabs);
   const data = [], appends = {};
   for (const c of changes) {
@@ -149,7 +157,7 @@ export function readToken(req) {
 export const setupKeyOk = k => { const s = ENV().setupKey; return !!s && typeof k === 'string' && k.length === s.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(s)); };
 
 /* ---------- who may write what (checked on the server, whatever the browser says) ---------- */
-const ROOM_TABS = new Set(['Bookings', 'Blocks', 'Walkins', 'ShortRests', 'Payments']);
+const ROOM_TABS = new Set(['Bookings', 'Blocks', 'Walkins', 'ShortRests', 'Payments', 'Receipts']);
 const BAR_TABS = new Set(['BarDays', 'BarLines', 'MeatDays']);
 export function canWrite(role, table, rec) {
   if (role === 'owner') return true;
@@ -164,7 +172,7 @@ export function canWrite(role, table, rec) {
 }
 // The hotel's own calendar day. Staff may only write records dated today.
 export const lagosToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-export const DATED_TABLES = new Set(['Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
+export const DATED_TABLES = new Set(['Receipts', 'Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
 export function dateOk(role, table, rec) {
   if (role === 'owner' || !DATED_TABLES.has(table) || !rec) return true;
   return String(rec.date || '') === lagosToday();

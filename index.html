@@ -211,6 +211,26 @@ dialog::backdrop{background:rgba(0,19,38,.5)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ho-navy);color:#fff;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;z-index:70;max-width:90vw;box-shadow:0 10px 30px -12px rgba(0,19,38,.5);animation:toastIn .2s var(--ease) both;border-left:3px solid var(--ho-bronze)}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 
+/* ---------- receipts ---------- */
+dialog.wide{max-width:720px}
+.rcwrap{background:var(--ho-paper);padding:10px;border-radius:10px}
+.rc{background:#fff;border:1px solid var(--ho-border);border-radius:10px;overflow:hidden;color:var(--ho-text);position:relative;max-width:640px;margin:0 auto;font-size:13.5px}
+.rc-h{background:var(--ho-navy);color:#fff;display:flex;align-items:center;gap:14px;padding:16px 18px}
+.rc-h>img{width:64px;height:64px;flex:none}
+.rc-n{font-weight:800;letter-spacing:.22em;font-size:15px;color:#fff}.rc-t{width:120px;height:auto;display:block;margin:4px 0}.rc-a{font-size:11.5px;color:#C8D2DC}
+.rc-no{margin-left:auto;text-align:right;display:flex;flex-direction:column;gap:2px}.rc-no div{font-size:11px;letter-spacing:.2em;color:var(--ho-bronze);font-weight:700}.rc-no b{font-size:18px}.rc-no span{font-size:12px;color:#C8D2DC}
+.rc-b{padding:16px 18px;position:relative}
+.rc-to{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.rc-to span{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ho-muted);font-weight:700}.rc-to b{font-size:15px;color:var(--ho-navy)}
+.rc-t1{margin:8px 0 6px}.rc-t1 th{border-bottom:1.5px solid var(--ho-navy);color:var(--ho-navy)}
+.rc-tot{margin-left:auto;max-width:280px;margin-top:8px}.rc-tot div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--ho-surface-muted)}
+.rc-tot .big2{border-top:1.5px solid var(--ho-navy);border-bottom:0;font-size:16px;font-weight:800;color:var(--ho-navy);padding-top:8px}
+.rc-sum{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px}.rc-sum .rc-tot{margin-top:0;flex:1}
+.rc-stamp.due{border-color:#A13E38;color:#A13E38;font-size:15px}
+.rc-stamp{flex:none;transform:rotate(-10deg);margin-left:8px;border:3px solid #246044;color:#246044;font-weight:800;letter-spacing:.2em;padding:4px 14px;border-radius:6px;font-size:20px;opacity:.85}
+.rc-note{margin:14px 0 0;color:var(--ho-muted);font-size:12.5px}
+.rc-f{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 18px;border-top:1px solid var(--ho-bronze);font-size:11.5px;color:var(--ho-muted);background:#FCFBF9}
+@media(max-width:560px){.rc-h{flex-wrap:wrap}.rc-no{margin-left:0;text-align:left}.rc-to{grid-template-columns:1fr}}
+#printarea{display:none}
 /* ---------- reports ---------- */
 .mast{display:flex;align-items:center;gap:18px;padding:4px 0 16px;border-bottom:1px solid var(--ho-bronze);margin-bottom:18px}
 .mast img{width:64px;height:64px;flex:none}
@@ -224,7 +244,11 @@ dialog::backdrop{background:rgba(0,19,38,.5)}
 
 /* ---------- print: reports as A4 documents ---------- */
 @page{size:A4;margin:14mm 12mm 16mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9pt Manrope,sans-serif;color:#444}}
+@page receipt{size:A5 portrait;margin:8mm;@bottom-right{content:none}}
 @media print{
+ body.print-receipt>*:not(#printarea){display:none!important}
+ body.print-receipt #printarea{display:block!important;page:receipt}
+ body.print-receipt .rc{border:1px solid #BDB3AA;max-width:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  *,*::before,*::after{animation:none!important;transition:none!important;box-shadow:none!important}
  html,body{background:#fff;font-size:11.5pt;color:#000}
  #app{display:block}.side,.top,.bnav,.more,#toast,#splash,dialog,.seg,.mast .act,.no-print,button:not(.cd),select,.head .row{display:none!important}
@@ -373,7 +397,7 @@ function seed(){
   bookings:[{id:'B001',guest:'Alajahi K1',phone:'',room:'R2',in:'2026-12-06',out:'2026-12-07',rate:13500,status:'Booked',booked:eve,cancelDate:'',fee:0,note:'From the room record'}],
   blocks:[],walkins:[],rests:[],payments:[],
   debts:OPEN_BAR_DEBTS.map(([n,a])=>({id:uid('D'),date:eve,side:'BAR',name:n,type:'open',amount:a,method:''})),
-  expenses:[],bar:{},meat:{},close:{},audit:[],seq:{B:1}};
+  expenses:[],receipts:[],bar:{},meat:{},close:{},audit:[],seq:{B:1}};
 }
 
 /* ================= data layer (phase 5 swaps these for the Google Sheets API) ================= */
@@ -382,7 +406,7 @@ let S, VER=0, ME=null, REMOTE=false;
 const lagosToday=()=>{try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}catch(e){return ds(new Date())}};
 const isStaff=()=>!!ME&&ME.role!=='owner';
 const editable=d=>!isStaff()||d===lagosToday();
-const DATED={walkins:1,rests:1,payments:1,debts:1,expenses:1};
+const DATED={walkins:1,rests:1,payments:1,debts:1,expenses:1,receipts:1};
 const seeExp=x=>!isStaff()||x.by===ME.id;
 function guard(col,rec){
  if(!isStaff())return;
@@ -475,6 +499,7 @@ const histAt=(h,d)=>{let r=h[0];for(const x of h)if(x.from<=d)r=x;return r};
 const at=(p,d)=>{if(!p.hist||!p.hist.length)return p;const h=histAt(p.hist,d);return{...p,price:N(h.price),costCtn:N(h.costCtn)}};
 const roomAt=(r,d)=>{if(!r.hist||!r.hist.length)return r;const h=histAt(r.hist,d);return{...r,rate:N(h.rate),short:N(h.short)}};
 function migrate(){
+ if(!S.receipts)S.receipts=[];
  S.products.forEach(p=>{if(!p.hist)p.hist=[{from:'2000-01-01',to:'',price:N(p.price),costCtn:N(p.costCtn)}]});
  S.rooms.forEach(r=>{if(!r.hist)r.hist=[{from:'2000-01-01',to:'',rate:N(r.rate),short:N(r.short)}]});
 }
@@ -654,7 +679,7 @@ function render(){
 
 /* ================= dialog helper ================= */
 let DLG=null,AUDIT_SHOWN=[];
-function dialog(title,body,buttons){$('#dtitle').textContent=title;$('#dbody').innerHTML=body;$('#dfoot').innerHTML=buttons.map((b,i)=>`<button type="button" class="btn ${b.cls||''}" data-di="${i}">${esc(b.label)}</button>`).join('');DLG=buttons;$('#dlg').showModal()}
+function dialog(title,body,buttons){$('#dlg').classList.remove('wide');$('#dtitle').textContent=title;$('#dbody').innerHTML=body;$('#dfoot').innerHTML=buttons.map((b,i)=>`<button type="button" class="btn ${b.cls||''}" data-di="${i}">${esc(b.label)}</button>`).join('');DLG=buttons;$('#dlg').showModal()}
 const close=()=>$('#dlg').close();
 $('#dx').addEventListener('click',close);
 $('#dform').addEventListener('submit',e=>{e.preventDefault();const p=$('#dfoot .pri');if(p)p.click()});
@@ -708,12 +733,12 @@ function bookingCard(id){
    ${b.phone?`<p>Phone: ${esc(b.phone)}</p>`:''}${b.note?`<p class="mut">${esc(b.note)}</p>`:''}
    <h3 style="font-size:15px;margin:14px 0 6px">Payments</h3>${pays.length?`<table>${pays.map(p=>`<tr class="click" data-payedit="${esc(p.id)}" title="Change date or method"><td>${nice(p.date)}</td><td>${mName(p.method)}</td><td class="r">${ngn(p.amount)}</td><td class="mut">${esc(p.note||'')}</td></tr>`).join('')}</table>`:'<p class="mut">None yet.</p>'}
    <div class="row" style="margin-top:14px">
-    <button type="button" class="btn sm" data-b="pay">Take payment</button>
+    <button type="button" class="btn sm" data-b="pay">Take payment</button><button type="button" class="btn sm" data-b="receipt">Generate receipt</button>
     ${ACTIVE(b)?`<button type="button" class="btn sm" data-b="edit">Change dates / room</button><button type="button" class="btn sm" data-b="cancel">Cancel booking</button><button type="button" class="btn sm" data-b="noshow">No-show</button>`:''}
     ${bPaid(b)>0?`<button type="button" class="btn sm" data-b="refund">Refund</button>`:''}
    </div>`,[{label:'Close'},...acts]);
  $('#dbody').querySelectorAll('[data-payedit]').forEach(x=>x.addEventListener('click',()=>{close();setTimeout(()=>payEdit(S.payments.find(p=>p.id===x.dataset.payedit)),50)}));
- $('#dbody').querySelectorAll('[data-b]').forEach(x=>x.addEventListener('click',()=>{const k=x.dataset.b;close();setTimeout(()=>({pay:()=>payForm(b,1),refund:()=>payForm(b,-1),edit:()=>bookingForm(b),cancel:()=>cancelForm(b,'Cancelled'),noshow:()=>cancelForm(b,'No-show')})[k](),50)}));
+ $('#dbody').querySelectorAll('[data-b]').forEach(x=>x.addEventListener('click',()=>{const k=x.dataset.b;close();setTimeout(()=>({pay:()=>payForm(b,1),refund:()=>payForm(b,-1),edit:()=>bookingForm(b),receipt:()=>receiptForm('booking',b),cancel:()=>cancelForm(b,'Cancelled'),noshow:()=>cancelForm(b,'No-show')})[k](),50)}));
 }
 function payForm(b,sign){
  dialog((sign>0?'Payment for ':'Refund to ')+b.guest,`<p class="mut">Balance before: ${bLeft(b)>=0?ngn(bLeft(b))+' to pay':'credit '+ngn(-bLeft(b))}.</p><div class="f2">${isStaff()?`<input type="hidden" id="pdt" value="${lagosToday()}"><p class="mut" style="margin:0 0 10px">Recorded for today, ${nice(lagosToday())}.</p>`:dt('pdt','Date the money was '+(sign>0?'received':'paid back'),WD)}</div><p class="mut" style="margin:-6px 0 12px;font-size:13px">The money counts in the bank and cash check of this date only, not on the nights of the stay.</p><div class="f2">${num('pa','Amount',sign>0?Math.max(0,bLeft(b))||'':Math.max(0,-bLeft(b))||'')}${sel('pm','Method',[['transfer','Transfer'],['pos','POS'],['cash','Cash']],'transfer')}</div>${txt('pn','Note','')}`,
@@ -735,7 +760,7 @@ function cancelForm(b,st){
 function walkinForm(room,w){
  const isNew=!w;w=w||{room,guest:'',rate:rate(room),cash:'',transfer:''};
  dialog(isNew?`Walk-in · ${room} · ${nice(WD)}`:'Edit walk-in',`<p class="mut">One night only (tonight). Staying longer? Use a booking instead.</p>${txt('wg','Guest name',w.guest)}<div class="f2">${num('wr','Rate (0 = complimentary)',w.rate)}${num('wc','Paid cash',w.cash)}${num('wt','Paid transfer',w.transfer)}${num('wp','Paid POS',w.pos)}</div>`,
- [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('walkins',w.id,'Deleted walk-in');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('walkins',w.id,'Deleted walk-in');render()}},{label:'Generate receipt',fn:()=>{setTimeout(()=>receiptForm('walkin',w),50)}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
   if(!v('wg'))return derr('Type the guest name.');
   if(isNew){const n=night(room,WD);if(n.type!=='free')return derr(n.type==='booked'?`Room is booked by ${n.b.guest}. Walk-in not allowed.`:'Room is not free tonight.');api.add('walkins',{id:uid('W'),date:WD,room,guest:v('wg'),rate:N(v('wr')),cash:N(v('wc')),transfer:N(v('wt')),pos:N(v('wp'))},'Walk-in')}
   else api.update('walkins',w.id,{guest:v('wg'),rate:N(v('wr')),cash:N(v('wc')),transfer:N(v('wt')),pos:N(v('wp'))},'Edited walk-in');
@@ -744,7 +769,7 @@ function walkinForm(room,w){
 function restForm(r){
  const isNew=!r;r=r||{room:'R1',guest:'',tin:'',tout:'',amount:'',cash:'',transfer:''};
  dialog(isNew?'Short rest · '+nice(WD):'Edit short rest',`<div class="f2">${sel('sr','Room',roomOpts(),r.room)}${txt('sg','Guest',r.guest)}</div><div class="f2">${fld('st1','Time in',`<input id="st1" type="time" value="${esc(r.tin)}">`)}${fld('st2','Time out',`<input id="st2" type="time" value="${esc(r.tout)}">`)}</div><div class="f2">${num('sa','Amount',r.amount)}${num('sc','Paid cash',r.cash)}${num('stt','Paid transfer',r.transfer)}${num('sp','Paid POS',r.pos)}</div>`,
- [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('rests',r.id,'Deleted short rest');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('rests',r.id,'Deleted short rest');render()}},{label:'Generate receipt',fn:()=>{setTimeout(()=>receiptForm('rest',r),50)}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
   if(N(v('sa'))<=0)return derr('Type the amount charged.');const rec={room:v('sr'),guest:v('sg'),tin:v('st1'),tout:v('st2'),amount:N(v('sa')),cash:N(v('sc')),transfer:N(v('stt')),pos:N(v('sp'))};
   isNew?api.add('rests',{id:uid('SR'),date:WD,...rec},'Short rest'):api.update('rests',r.id,rec,'Edited short rest');toast('Short rest saved');render()}}]);
  if(isNew)$('#sr').addEventListener('change',()=>{$('#sa').value=shortRate(v('sr'))});if(isNew)$('#sa').value=shortRate(S.rooms[0].id);
@@ -770,6 +795,49 @@ function nightCell(n){
  if(n.type==='clash')return{cls:'p-rd',lab:'Clash',who:'Two on one night',sub:'Fix in bookings'};
  return{cls:'p-fr',lab:'Free',who:'',sub:''};
 }
+/* ================= receipts ================= */
+const rcFor=(kind,ref)=>S.receipts.filter(r=>r.kind===kind&&r.ref===ref).sort((a,b)=>a.no<b.no?1:-1);
+const rcTag=(kind,ref)=>{const r=rcFor(kind,ref)[0];return r?`<button type="button" class="pill p-wk" data-rcshow="${esc(r.id)}" title="Receipt generated" style="border:0;cursor:pointer">✓ ${esc(r.no)}</button>`:'<span class="mut" style="font-size:12px">none</span>'};
+function nextRcNo(){const n=Math.max(0,...S.receipts.map(r=>parseInt(String(r.no).replace(/\D/g,''),10)||0))+1;return 'HO-'+String(n).padStart(5,'0')}
+function rcData(kind,rec){
+ if(kind==='booking'){const b=rec,pays=S.payments.filter(p=>p.booking===b.id).sort((x,y)=>x.date<y.date?-1:1);
+  const items=ACTIVE(b)?[{d:`${b.room} · ${nice(b.in)} to ${nice(b.out)}`,q:nights(b)+' night'+(nights(b)===1?'':'s'),u:N(b.rate),t:bTotal(b)}]:[{d:`${b.status} fee · ${b.room}`,q:'',u:0,t:bTotal(b)}];
+  return{guest:b.guest,phone:b.phone||'',room:b.room,stay:`${nice(b.in)} to ${nice(b.out)}`,items,pays:pays.map(p=>({date:p.date,m:mName(p.method),a:N(p.amount)})),total:bTotal(b),paid:bPaid(b),bal:bLeft(b),ref:b.id}}
+ if(kind==='walkin'){const w=rec;const pays=[['Cash',w.cash],['Transfer',w.transfer],['POS',w.pos]].filter(x=>N(x[1])).map(x=>({date:w.date,m:x[0],a:N(x[1])}));
+  return{guest:w.guest,phone:'',room:w.room,stay:`${nice(w.date)} to ${nice(add(w.date,1))}`,items:[{d:`${w.room} · night of ${nice(w.date)}`,q:'1 night',u:N(w.rate),t:N(w.rate)}],pays,total:N(w.rate),paid:sum(pays,x=>x.a),bal:wOwe(w),ref:w.id}}
+ const r=rec;const pays=[['Cash',r.cash],['Transfer',r.transfer],['POS',r.pos]].filter(x=>N(x[1])).map(x=>({date:r.date,m:x[0],a:N(x[1])}));
+ return{guest:r.guest||'Guest',phone:'',room:r.room,stay:`${nice(r.date)}${r.tin?' · '+r.tin:''}${r.tout?' to '+r.tout:''}`,items:[{d:`Short rest · ${r.room}`,q:[r.tin,r.tout].filter(Boolean).join(' to '),u:N(r.amount),t:N(r.amount)}],pays,total:N(r.amount),paid:sum(pays,x=>x.a),bal:rOwe(r),ref:r.id};
+}
+function receiptForm(kind,rec){
+ const d=rcData(kind,rec),prev=rcFor(kind,d.ref);
+ dialog('Generate receipt',`${prev.length?`<div class="panel" style="background:var(--ok-bg);color:var(--ok);border-color:transparent;padding:12px">Already issued: ${prev.map(r=>`<button type="button" class="btn sm" data-rcshow="${esc(r.id)}">${esc(r.no)} · ${nice(r.date)}</button>`).join(' ')}</div>`:''}
+  <p class="mut" style="margin-top:0">${esc(d.room)} · ${esc(d.stay)} · total ${ngn(d.total)} · paid ${ngn(d.paid)}${d.bal>0?' · <b style="color:var(--bad)">'+ngn(d.bal)+' still to pay</b>':''}</p>
+  <div class="f2">${txt('rcg','Guest name on receipt',d.guest)}${txt('rcp','Guest phone',d.phone,'inputmode="tel"')}</div>
+  <div class="f2">${txt('rce','Guest email (optional)','')}${txt('rcc','Company / bill to (optional)','')}</div>
+  ${txt('rcn','Note on receipt (optional)','')}`,
+ [{label:'Cancel'},{label:prev.length?'Issue new receipt':'Generate receipt',cls:'pri',fn:()=>{
+  if(!v('rcg'))return derr('Type the guest name.');
+  const r={id:uid('RC'),no:nextRcNo(),date:lagosToday(),kind,ref:d.ref,guest:v('rcg'),amount:d.paid,by:ME.name,data:{...d,guest:v('rcg'),phone:v('rcp'),email:v('rce'),company:v('rcc'),note:v('rcn'),issued:new Date().toISOString()}};
+  api.add('receipts',r,'Receipt '+r.no+' for '+r.guest);render();setTimeout(()=>showReceipt(r.id),60)}}]);
+}
+function receiptHTML(r){const d=r.data||{},st=S.settings;const bizName=!st.hotel||st.hotel==='HotelOps'?'House One':st.hotel;
+ return`<div class="rc">
+ <div class="rc-h"><img src="${LOGO.bronze}" alt="House One"><div><div class="rc-n">${esc(bizName.toUpperCase())}</div><img class="rc-t" src="${LOGO.tagB}" alt="Staycation finesse">${st.rcAddr?`<div class="rc-a">${esc(st.rcAddr)}</div>`:''}${st.rcPhone?`<div class="rc-a">${esc(st.rcPhone)}</div>`:''}</div><div class="rc-no"><div>RECEIPT</div><b>${esc(r.no)}</b><span>${esc(pd(r.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))}</span></div></div>
+ <div class="rc-b">
+  <div class="rc-to"><div><span>Received from</span><b>${esc(d.guest||r.guest)}</b>${d.company?`<div>${esc(d.company)}</div>`:''}${d.phone?`<div>${esc(d.phone)}</div>`:''}${d.email?`<div>${esc(d.email)}</div>`:''}</div><div><span>Room</span><b>${esc(d.room||'')}</b><div>${esc(d.stay||'')}</div>${d.ref?`<div class="mut">Ref ${esc(d.ref)}</div>`:''}</div></div>
+  <table class="rc-t1"><thead><tr><th>Description</th><th>Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${(d.items||[]).map(i=>`<tr><td>${esc(i.d)}</td><td>${esc(i.q)}</td><td class="r">${i.u?ngn(i.u):''}</td><td class="r">${ngn(i.t)}</td></tr>`).join('')}</tbody></table>
+  <table class="rc-t1"><thead><tr><th>Payment</th><th>Method</th><th class="r">Amount</th></tr></thead><tbody>${(d.pays||[]).length?(d.pays||[]).map(p=>`<tr><td>${nice(p.date)}</td><td>${esc(p.m)}</td><td class="r">${ngn(p.a)}</td></tr>`).join(''):'<tr><td colspan="3" class="mut">No payment yet</td></tr>'}</tbody></table>
+  <div class="rc-sum">${d.bal<=0?'<div class="rc-stamp">PAID</div>':'<div class="rc-stamp due">BALANCE DUE</div>'}<div class="rc-tot"><div><span>Total charge</span><b>${ngn(d.total)}</b></div><div><span>Amount paid</span><b>${ngn(d.paid)}</b></div><div class="big2"><span>${d.bal>0?'Balance due':d.bal<0?'Credit':'Balance'}</span><b>${ngn(Math.abs(d.bal))}</b></div></div></div>
+  ${d.note?`<p class="rc-note">${esc(d.note)}</p>`:''}
+ </div>
+ <div class="rc-f"><span>Thank you for staying with ${esc(bizName)}.</span><span>Issued by ${esc(r.by||'')} · ${esc(new Date(d.issued||Date.now()).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</span></div>
+ </div>`}
+function receiptText(r){const d=r.data||{};return [`HOUSE ONE · Staycation finesse`,`Receipt ${r.no} · ${nice(r.date)}`,`Guest: ${d.guest||r.guest}`,`Room ${d.room||''} · ${d.stay||''}`,...(d.items||[]).map(i=>`${i.d} ${i.q?'('+i.q+')':''}: ${ngn(i.t)}`),...(d.pays||[]).map(p=>`Paid ${nice(p.date)} ${p.m}: ${ngn(p.a)}`),`Total ${ngn(d.total)} · Paid ${ngn(d.paid)} · ${d.bal>0?'Balance due '+ngn(d.bal):'PAID'}`,`Thank you for staying with House One.`].join('\n')}
+function showReceipt(id){const r=S.receipts.find(x=>x.id===id);if(!r)return;
+ dialog('Receipt '+r.no,`<div class="rcwrap">${receiptHTML(r)}</div>`,[{label:'Close'},{label:'Copy for WhatsApp',fn:()=>{navigator.clipboard?.writeText(receiptText(r)).then(()=>toast('Receipt text copied'),()=>toast('Copy not allowed here'));return false}},{label:'Print / Save PDF',cls:'pri',fn:()=>{printReceipt(r);return false}}]);
+ $('#dlg').classList.add('wide')}
+function printReceipt(r){let a=document.getElementById('printarea');if(!a){a=document.createElement('div');a.id='printarea';document.body.appendChild(a)}a.innerHTML=receiptHTML(r);document.body.classList.add('print-receipt');const done=()=>{document.body.classList.remove('print-receipt');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print();setTimeout(done,1500)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-rcshow]');if(!t)return;e.stopPropagation();close();setTimeout(()=>showReceipt(t.dataset.rcshow),40)},true);
 const VIEWS={};
 function restTag(room){const rs=S.rests.filter(x=>x.room===room&&x.date===WD);if(!rs.length)return'';const owe=sum(rs,rOwe);return`<span class="pill ${owe>0?'p-rd':'p-am'}" style="margin-top:2px">+${rs.length} short rest · ${ngn(sum(rs,x=>x.amount))}</span>`}
 VIEWS.today=()=>{
@@ -804,7 +872,7 @@ VIEWS.rooms=()=>{
  const s=SUB.rooms,tabs=[['tonight','Tonight'],['bookings','Bookings'],['calendar','Calendar'],['rest','Short rest']];
  let h=head('Rooms',nice(WD),`<button class="btn pri" data-a="newbk">New booking</button>`)+`<div class="sub">${tabs.map(t=>`<a href="#rooms" data-sub="${t[0]}" class="${s===t[0]?'on':''}">${t[1]}</a>`).join('')}</div>`;
  if(s==='tonight'){const r=roomsDay(WD);
-  h+=`<div class="panel scroll"><table class="stack"><thead><tr><th>Room</th><th>Status</th><th>Guest</th><th class="r">Charge</th><th>Money</th><th></th></tr></thead><tbody>${r.rows.map(x=>{const c=nightCell(x.n);return`<tr class="click" data-room="${esc(x.r.id)}"><td data-l="Room"><b>${esc(x.r.name)}</b></td><td data-l="Status"><span class="pill ${c.cls}">${c.lab}</span></td><td data-l="Guest">${esc(c.who)}${restTag(x.r.id)?'<br>'+restTag(x.r.id):''}</td><td data-l="Charge" class="r num">${x.n.charge?ngn(x.n.charge):'-'}</td><td data-l="Money">${esc(c.sub)}</td><td class="r"><span class="mut">Open</span></td></tr>`}).join('')}</tbody></table></div>
+  h+=`<div class="panel scroll"><table class="stack"><thead><tr><th>Room</th><th>Status</th><th>Guest</th><th class="r">Charge</th><th>Money</th><th>Receipt</th><th></th></tr></thead><tbody>${r.rows.map(x=>{const c=nightCell(x.n);return`<tr class="click" data-room="${esc(x.r.id)}"><td data-l="Room"><b>${esc(x.r.name)}</b></td><td data-l="Status"><span class="pill ${c.cls}">${c.lab}</span></td><td data-l="Guest">${esc(c.who)}${restTag(x.r.id)?'<br>'+restTag(x.r.id):''}</td><td data-l="Charge" class="r num">${x.n.charge?ngn(x.n.charge):'-'}</td><td data-l="Money">${esc(c.sub)}</td><td data-l="Receipt">${x.n.type==='booked'?rcTag('booking',x.n.b.id):x.n.type==='walkin'?rcTag('walkin',x.n.w.id):''}</td><td class="r"><span class="mut">Open</span></td></tr>`}).join('')}</tbody></table></div>
   <div class="kpis">${kpi('Rooms sold',r.sold+' / '+r.rows.length,true)}${kpi('Value of nights sold',ngn(r.nightInc))}${kpi('Short rest',ngn(r.restInc))}${kpi('Money received today',ngn(r.cashIn+r.trIn))}</div>
   <div class="panel scroll"><h2>Booking money received today</h2><p class="mut" style="margin:-4px 0 10px;font-size:14px">Deposits and payments taken on ${nice(WD)}, whatever nights they are for. Money taken on an earlier day stays on that day.</p>${r.pays.length?`<table class="stack"><thead><tr><th>Booking</th><th>Guest</th><th>Room</th><th>For nights</th><th>Method</th><th class="r">Amount</th></tr></thead><tbody>${r.pays.map(p=>{const b=S.bookings.find(x=>x.id===p.booking)||{};return`<tr class="click" data-bk="${esc(p.booking)}"><td data-l="Booking">${esc(p.booking)}</td><td data-l="Guest">${esc(b.guest||'')}</td><td data-l="Room">${esc(b.room||'')}</td><td data-l="For nights" class="nw">${b.in?nice(b.in)+' · '+nights(b)+'n':''}</td><td data-l="Method">${mName(p.method)}</td><td data-l="Amount" class="r">${ngn(p.amount)}</td></tr>`}).join('')}<tr><td colspan="5"><b>Total</b></td><td class="r"><b>${ngn(sum(r.pays,p=>p.amount))}</b></td></tr></tbody></table>`:'<p class="mut" style="margin:0">None today.</p>'}</div>`}
  if(s==='bookings'){const f=SUB.bf||'current',q=(SUB.q||'').toLowerCase();
@@ -812,23 +880,23 @@ VIEWS.rooms=()=>{
   if(f==='current')list=list.filter(b=>ACTIVE(b)&&b.out>=WD&&b.status!=='Checked out');if(f==='owing')list=list.filter(b=>bLeft(b)!==0);if(f==='closed')list=list.filter(b=>!ACTIVE(b)||b.status==='Checked out');
   if(q)list=list.filter(b=>(b.guest+' '+b.phone+' '+b.id+' '+b.room).toLowerCase().includes(q));
   h+=`<div class="row" style="margin-bottom:10px"><select id="bfilt" style="width:auto">${opt([['current','Upcoming and in house'],['owing','Money to settle'],['closed','Past and cancelled'],['all','All bookings']],f)}</select><input id="bq" placeholder="Search guest, phone, room" value="${esc(SUB.q||'')}" style="max-width:280px"></div>
-  <div class="panel scroll">${list.length?`<table class="stack"><thead><tr><th>ID</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="r">Balance</th></tr></thead><tbody>${list.map(b=>{const l=bLeft(b);return`<tr class="click" data-bk="${esc(b.id)}"><td data-l="ID">${esc(b.id)}</td><td data-l="Guest"><b>${esc(b.guest)}</b></td><td data-l="Room">${esc(b.room)}</td><td data-l="Stay" class="nw">${nice(b.in)} · ${nights(b)}n</td><td data-l="Status">${esc(b.status)}</td><td data-l="Balance" class="r">${l===0?'<span class="pill p-wk">PAID</span>':l>0?`<span class="pill p-rd">${ngn(l)}</span>`:`<span class="pill p-am">credit ${ngn(-l)}</span>`}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">No bookings here.</div>'}</div>`}
+  <div class="panel scroll">${list.length?`<table class="stack"><thead><tr><th>ID</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="r">Balance</th><th>Receipt</th></tr></thead><tbody>${list.map(b=>{const l=bLeft(b);return`<tr class="click" data-bk="${esc(b.id)}"><td data-l="ID">${esc(b.id)}</td><td data-l="Guest"><b>${esc(b.guest)}</b></td><td data-l="Room">${esc(b.room)}</td><td data-l="Stay" class="nw">${nice(b.in)} · ${nights(b)}n</td><td data-l="Status">${esc(b.status)}</td><td data-l="Balance" class="r">${l===0?'<span class="pill p-wk">PAID</span>':l>0?`<span class="pill p-rd">${ngn(l)}</span>`:`<span class="pill p-am">credit ${ngn(-l)}</span>`}</td><td data-l="Receipt">${rcTag('booking',b.id)}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">No bookings here.</div>'}</div>`}
  if(s==='calendar'){const from=add(WD,-1),days=Array.from({length:14},(_,i)=>add(from,i));
   h+=`<div class="panel scroll"><table class="cal"><thead><tr><th>Room</th>${days.map(d=>`<th class="${d===WD?'':'mut'}">${nice(d)}</th>`).join('')}</tr></thead><tbody>${S.rooms.filter(r=>r.active).map(r=>`<tr><th>${esc(r.name)}</th>${days.map(d=>{const n=night(r.id,d);if(n.type==='free')return`<td class="f" data-cal="${esc(r.id)}|${d}"></td>`;const c=nightCell(n);return`<td ${n.b?`data-bk="${esc(n.b.id)}" style="cursor:pointer"`:''}><span class="c ${c.cls}" title="${esc(c.who)}">${esc(c.who||c.lab)}</span></td>`}).join('')}</tr>`).join('')}</tbody></table></div><p class="mut">Tap an empty night to book it. Tap a booking to open it.</p>`}
  if(s==='rest'){const rs=S.rests.filter(x=>x.date===WD);
-  h+=`<div class="row" style="margin-bottom:10px"><button class="btn pri" data-a="rest">Add short rest</button></div><div class="panel scroll">${rs.length?`<table class="stack"><thead><tr><th>Room</th><th>Guest</th><th>Time</th><th class="r">Amount</th><th class="r">Paid</th><th class="r">Owing</th></tr></thead><tbody>${rs.map(x=>`<tr class="click" data-rest="${esc(x.id)}"><td data-l="Room">${esc(x.room)}</td><td data-l="Guest">${esc(x.guest)}</td><td data-l="Time">${esc(x.tin)}${x.tout?' to '+esc(x.tout):''}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td><td data-l="Paid" class="r">${ngn(N(x.cash)+N(x.transfer))}</td><td data-l="Owing" class="r">${rOwe(x)>0?`<span class="pill p-rd">${ngn(rOwe(x))}</span>`:'-'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No short rests on this date.</div>'}</div>`}
+  h+=`<div class="row" style="margin-bottom:10px"><button class="btn pri" data-a="rest">Add short rest</button></div><div class="panel scroll">${rs.length?`<table class="stack"><thead><tr><th>Room</th><th>Guest</th><th>Time</th><th class="r">Amount</th><th class="r">Paid</th><th class="r">Owing</th><th>Receipt</th></tr></thead><tbody>${rs.map(x=>`<tr class="click" data-rest="${esc(x.id)}"><td data-l="Room">${esc(x.room)}</td><td data-l="Guest">${esc(x.guest)}</td><td data-l="Time">${esc(x.tin)}${x.tout?' to '+esc(x.tout):''}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td><td data-l="Paid" class="r">${ngn(N(x.cash)+N(x.transfer))}</td><td data-l="Owing" class="r">${rOwe(x)>0?`<span class="pill p-rd">${ngn(rOwe(x))}</span>`:'-'}</td><td data-l="Receipt">${rcTag('rest',x.id)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No short rests on this date.</div>'}</div>`}
  return h;
 };
 function roomSheet(id){
  const r=roomAt(S.rooms.find(x=>x.id===id),WD),n=night(id,WD),c=nightCell(n);
  const rests=S.rests.filter(x=>x.room===id&&x.date===WD);
- const stay=n.type==='booked'?`<button type="button" class="btn sm" data-rs="bk">Open booking ${esc(n.b.id)}</button>`:n.type==='walkin'?`<button type="button" class="btn sm" data-rs="wk">Open walk-in</button>`:'';
+ const stay=(n.type==='booked'?`<button type="button" class="btn sm" data-rs="bk">Open booking ${esc(n.b.id)}</button>`:n.type==='walkin'?`<button type="button" class="btn sm" data-rs="wk">Open walk-in</button>`:'')+(n.type==='booked'||n.type==='walkin'?` <button type="button" class="btn sm pri" data-rs="rc">Generate receipt</button> <span style="margin-left:6px">${n.type==='booked'?rcTag('booking',n.b.id):rcTag('walkin',n.w.id)}</span>`:'');
  dialog(`${r.name} · ${nice(WD)}`,`<h3 style="font-size:15px;margin:0 0 8px">Tonight</h3><div class="row" style="margin-bottom:6px"><span class="pill ${c.cls}">${c.lab}</span><b>${esc(c.who)}</b><span class="mut">${esc(c.sub)}</span></div>${stay}
   ${n.type==='free'?`<p class="mut">Free tonight. Standard rate ${ngn(r.rate)}.</p>`:''}${n.type==='ooo'?`<p>Out of order: ${esc(n.bl.reason||'')}</p>`:''}${n.type==='clash'?'<p>Two guests are on this room tonight. Open the bookings and move one.</p>':''}
-  <h3 style="font-size:15px;margin:16px 0 8px">Short rests today</h3>${rests.length?`<table>${rests.map(x=>`<tr class="click" data-rsr="${esc(x.id)}"><td>${esc(x.guest||'Guest')}</td><td class="mut">${esc(x.tin||'')}${x.tout?' to '+esc(x.tout):''}</td><td class="r">${ngn(x.amount)}</td><td class="r">${rOwe(x)>0?`<span class="pill p-rd">owes ${ngn(rOwe(x))}</span>`:'<span class="pill p-wk">Paid</span>'}</td></tr>`).join('')}</table>`:'<p class="mut" style="margin:0">None.</p>'}`,
+  <h3 style="font-size:15px;margin:16px 0 8px">Short rests today</h3>${rests.length?`<table>${rests.map(x=>`<tr class="click" data-rsr="${esc(x.id)}"><td>${esc(x.guest||'Guest')} ${rcFor('rest',x.id).length?'<span class="pill p-wk">receipt</span>':''}</td><td class="mut">${esc(x.tin||'')}${x.tout?' to '+esc(x.tout):''}</td><td class="r">${ngn(x.amount)}</td><td class="r">${rOwe(x)>0?`<span class="pill p-rd">owes ${ngn(rOwe(x))}</span>`:'<span class="pill p-wk">Paid</span>'}</td></tr>`).join('')}</table>`:'<p class="mut" style="margin:0">None.</p>'}`,
  [{label:'Close'},...(n.type==='ooo'?[{label:'Back in use',fn:()=>{api.update('blocks',n.bl.id,{to:WD},'Back in use');render()}}]:[{label:'Add short rest',fn:()=>{setTimeout(()=>{restForm();$('#sr').value=id;$('#sa').value=r.short},50)}}]),...(n.type==='free'?[{label:'Out of order',fn:()=>{setTimeout(()=>blockForm(id),50)}},{label:'Book ahead',fn:()=>{setTimeout(()=>bookingForm(null,{room:id,in:WD}),50)}},{label:'Walk-in tonight',cls:'pri',fn:()=>{setTimeout(()=>walkinForm(id),50)}}]:[])]);
  const go=f=>{close();setTimeout(f,50)};
- $('#dbody').querySelectorAll('[data-rs]').forEach(x=>x.addEventListener('click',()=>go(()=>x.dataset.rs==='bk'?bookingCard(n.b.id):walkinForm(id,n.w))));
+ $('#dbody').querySelectorAll('[data-rs]').forEach(x=>x.addEventListener('click',()=>go(()=>x.dataset.rs==='rc'?(n.type==='booked'?receiptForm('booking',n.b):receiptForm('walkin',n.w)):x.dataset.rs==='bk'?bookingCard(n.b.id):walkinForm(id,n.w))));
  $('#dbody').querySelectorAll('[data-rsr]').forEach(x=>x.addEventListener('click',()=>go(()=>restForm(S.rests.find(y=>y.id===x.dataset.rsr)))));
 }
 
@@ -1002,7 +1070,7 @@ function priceForm(kind,id){
 VIEWS.settings=()=>{
  const s=S.settings;
  return head('Settings','Owner only')+`<div class="grid2"><div class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Rooms</h2><a class="btn sm" href="#prices">Change rates</a></div><table><thead><tr><th>Room</th><th class="r">Night</th><th class="r">Short rest</th><th>In use</th></tr></thead><tbody>${S.rooms.map(r=>`<tr><td><input id="rn-${r.id}" data-room-f="${r.id}|name" value="${esc(r.name)}" style="max-width:90px;text-align:left"></td><td class="r">${ngn(roomAt(r,WD).rate)}</td><td class="r">${ngn(roomAt(r,WD).short)}</td><td><input type="checkbox" data-room-f="${r.id}|active" ${r.active?'checked':''} style="min-height:20px;width:20px"></td></tr>`).join('')}</tbody></table><button class="btn sm" data-a="addroom" style="margin-top:10px">Add room</button></div>
- <div class="panel"><h2>Targets and checks</h2><table class="rec">${[['target','Target bar stock value (₦)'],['look','Average sales look-back (days)'],['lead','Supplier lead time (days)'],['z','Safety factor'],['slow','Slow mover below (per day)'],['fast','Fast mover from (per day)'],['amarg','Assumed margin without cost (0.37 = 37%)'],['tol','Bank and cash tolerance (₦)']].map(([k,l])=>`<tr><td><label for="s-${k}">${l}</label></td><td><input id="s-${k}" data-set="${k}" type="number" step="any" value="${esc(s[k])}"></td></tr>`).join('')}<tr><td><label for="s-hotel">Business name</label></td><td><input id="s-hotel" data-set="hotel" value="${esc(s.hotel)}" style="max-width:200px;text-align:left"></td></tr></table></div></div>
+ <div class="panel"><h2>Targets and checks</h2><table class="rec">${[['target','Target bar stock value (₦)'],['look','Average sales look-back (days)'],['lead','Supplier lead time (days)'],['z','Safety factor'],['slow','Slow mover below (per day)'],['fast','Fast mover from (per day)'],['amarg','Assumed margin without cost (0.37 = 37%)'],['tol','Bank and cash tolerance (₦)']].map(([k,l])=>`<tr><td><label for="s-${k}">${l}</label></td><td><input id="s-${k}" data-set="${k}" type="number" step="any" value="${esc(s[k])}"></td></tr>`).join('')}<tr><td><label for="s-rcAddr">Address on receipts</label></td><td><input id="s-rcAddr" data-set="rcAddr" value="${esc(s.rcAddr||'')}" style="max-width:260px;text-align:left"></td></tr><tr><td><label for="s-rcPhone">Phone / email on receipts</label></td><td><input id="s-rcPhone" data-set="rcPhone" value="${esc(s.rcPhone||'')}" style="max-width:260px;text-align:left"></td></tr><tr><td><label for="s-hotel">Business name</label></td><td><input id="s-hotel" data-set="hotel" value="${esc(s.hotel)}" style="max-width:200px;text-align:left"></td></tr></table></div></div>
  <div class="panel scroll"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bar products</h2><div class="row"><a class="btn sm" href="#prices">Change prices</a><button class="btn sm" data-a="addprod">Add product</button></div></div><table><thead><tr><th>Name</th><th>Section</th><th class="r">Price</th><th class="r">Cost / ctn</th><th class="r">Per ctn</th><th class="r">Opening</th><th>In use</th><th></th></tr></thead><tbody>${S.products.map(p=>`<tr><td><input id="pn-${p.id}" data-prod="${p.id}|name" value="${esc(p.name)}" style="max-width:170px;text-align:left"></td><td><select data-prod="${p.id}|section" style="min-height:36px;width:auto">${opt(['Drinks','Others'],p.section)}</select></td><td class="r">${ngn(at(p,WD).price)}</td><td class="r">${noCost(at(p,WD))?'<span class="pill p-am">No cost</span>':ngn(at(p,WD).costCtn)}</td>${['units','open'].map(k=>`<td class="r"><input id="p${k}-${p.id}" data-prod="${p.id}|${k}" type="number" value="${esc(p[k])}"></td>`).join('')}<td><input type="checkbox" data-prod="${p.id}|active" ${p.active?'checked':''} style="min-height:20px;width:20px"></td><td>${usedProduct(p.id)?'<span class="mut" style="font-size:12px" title="It has sales or stock movements, so it can only be hidden: untick In use">Has history</span>':`<button class="btn sm dan" type="button" data-delprod="${esc(p.id)}">Delete</button>`}</td></tr>`).join('')}</tbody></table><p class="mut">Opening = stock on the morning of ${nice(s.start)}. Prices and costs are changed on the Prices page, with the date they start.</p></div>
  <div class="grid2"><div class="panel"><h2>People and PINs</h2><table>${S.users.map(u=>`<tr><td><input id="un-${u.id}" data-user="${u.id}|name" value="${esc(u.name)}" style="max-width:150px;text-align:left"></td><td><select data-user="${u.id}|role" style="min-height:36px;width:auto">${opt(Object.entries(ROLES),u.role)}</select></td><td><input id="up-${u.id}" data-user="${u.id}|pin" value="${REMOTE?'':esc(u.pin)}" placeholder="${REMOTE?'New PIN':''}" inputmode="numeric" style="max-width:90px"></td></tr>`).join('')}</table><button class="btn sm" data-a="adduser" style="margin-top:10px">Add person</button></div>
  <div class="panel"><h2>Expense categories</h2><textarea id="cats" rows="6">${esc(S.cats.join('\n'))}</textarea><button class="btn sm" data-a="savecats" style="margin-top:8px">Save categories</button>
@@ -1057,7 +1125,7 @@ function onChange(e){
  if(d.bday){api.day('bar',WD,{[d.bday]:val===''?'':N(val)},'Bar money '+d.bday);render();return}
  if(d.meat){api.day('meat',WD,{[d.meat]:val===''?'':N(val)},'Meat '+d.meat);render();return}
  if(d.close){const [a,k]=d.close.split('|');api.day('close',a+'|'+WD,{[k]:val===''?'':N(val)},'Close the day '+k);render();return}
- if(d.set){S.settings[d.set]=d.set==='hotel'?val:N(val);api.log('Setting '+d.set);api.persist();$('#hname').textContent=S.settings.hotel;render();return}
+ if(d.set){S.settings[d.set]=['hotel','rcAddr','rcPhone'].includes(d.set)?val:N(val);api.log('Setting '+d.set);api.persist();$('#hname').textContent=S.settings.hotel;render();return}
  if(d.roomF){const [id,k]=d.roomF.split('|');api.update('rooms',id,{[k]:k==='name'?val:k==='active'?val:N(val)},'Room setting');render();return}
  if(d.prod){const [id,k]=d.prod.split('|');api.update('products',id,{[k]:['name','section'].includes(k)?val:k==='active'?val:N(val)},'Product setting');render();return}
  if(d.user){const [id,k]=d.user.split('|');if(k==='pin'&&!/^\d{4,8}$/.test(val)){toast('PIN must be 4 to 8 numbers.');return}api.update('users',id,{[k]:val},k==='pin'?'Changed PIN':'Person setting');if(k==='pin')toast('PIN changed');render();return}
@@ -1076,17 +1144,17 @@ const TOK={get(){try{return localStorage.getItem('hotelops_token')||''}catch(e){
 async function call(path,opt={}){const r=await fetch('/api/'+path,{...opt,headers:{'content-type':'application/json',...(TOK.get()?{authorization:'Bearer '+TOK.get()}:{}),...(opt.headers||{})}});let j={};try{j=await r.json()}catch(e){}if(r.status===401&&path!=='login'){TOK.set('');ME=null;showLogin();throw new Error('Please sign in again.')}if(!r.ok)throw new Error(j.error||('Server error '+r.status));return j}
 const META_KEYS=['settings','accounts','meatOpen','cats','xlDone'];
 function flatten(X){
- const T={Meta:META_KEYS.filter(k=>X[k]!==undefined).map(k=>({id:k,value:X[k]})),Users:X.users.map(u=>{const o={...u};if(!o.pin)delete o.pin;return o}),Rooms:X.rooms,Products:X.products,Bookings:X.bookings,Blocks:X.blocks,Walkins:X.walkins,ShortRests:X.rests,Payments:X.payments,Debts:X.debts,Expenses:X.expenses,BarDays:[],BarLines:[],MeatDays:[],DayClose:[]};
+ const T={Meta:META_KEYS.filter(k=>X[k]!==undefined).map(k=>({id:k,value:X[k]})),Users:X.users.map(u=>{const o={...u};if(!o.pin)delete o.pin;return o}),Rooms:X.rooms,Products:X.products,Bookings:X.bookings,Blocks:X.blocks,Walkins:X.walkins,ShortRests:X.rests,Payments:X.payments,Debts:X.debts,Expenses:X.expenses,Receipts:X.receipts||[],BarDays:[],BarLines:[],MeatDays:[],DayClose:[]};
  Object.entries(X.bar).forEach(([d,b])=>{const{lines,...rest}=b;T.BarDays.push({id:d,date:d,...rest});Object.entries(lines||{}).forEach(([pid,l])=>T.BarLines.push({id:d+'|'+pid,date:d,product:pid,...l}))});
  Object.entries(X.meat).forEach(([d,m])=>T.MeatDays.push({id:d,date:d,...m}));
  Object.entries(X.close).forEach(([k,c])=>{const[a,d]=k.split('|');T.DayClose.push({id:k,account:a,date:d,...c})});
  return T;
 }
 function unflatten(T){
- const X={...seed(),users:[],bookings:[],blocks:[],walkins:[],rests:[],payments:[],debts:[],expenses:[],bar:{},meat:{},close:{},audit:[]};
+ const X={...seed(),users:[],bookings:[],blocks:[],walkins:[],rests:[],payments:[],debts:[],expenses:[],receipts:[],bar:{},meat:{},close:{},audit:[]};
  (T.Meta||[]).forEach(m=>{X[m.id]=m.value});
  X.users=T.Users||[];if(T.Rooms&&T.Rooms.length)X.rooms=T.Rooms;if(T.Products&&T.Products.length)X.products=T.Products;
- X.bookings=T.Bookings||[];X.blocks=T.Blocks||[];X.walkins=T.Walkins||[];X.rests=T.ShortRests||[];X.payments=T.Payments||[];X.debts=T.Debts||[];X.expenses=T.Expenses||[];
+ X.bookings=T.Bookings||[];X.blocks=T.Blocks||[];X.walkins=T.Walkins||[];X.rests=T.ShortRests||[];X.payments=T.Payments||[];X.debts=T.Debts||[];X.expenses=T.Expenses||[];X.receipts=T.Receipts||[];
  const strip=(o,ks)=>{const r={...o};ks.forEach(k=>delete r[k]);return r};
  (T.BarDays||[]).forEach(b=>{X.bar[b.id]={...strip(b,['id','date']),lines:{}}});
  (T.BarLines||[]).forEach(l=>{const d=l.date;X.bar[d]=X.bar[d]||{lines:{}};X.bar[d].lines[l.product]=strip(l,['id','date','product'])});
