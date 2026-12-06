@@ -10,6 +10,8 @@ export default async function handler(req, res) {
       if (n === 'Users') recs = recs.map(({ pin_hash, ...u }) => u);
       // staff never receive bank balances or close-of-day figures
       if (me.role !== 'owner' && n === 'DayClose') recs = [];
+      // staff only see the expenses they entered themselves
+      if (me.role !== 'owner' && n === 'Expenses') recs = recs.filter(x => x.by === me.uid);
       if (me.role !== 'owner' && n === 'Meta') recs = recs.map(m => m.id === 'accounts' ? { ...m, value: Object.fromEntries(Object.entries(m.value || {}).map(([k, a]) => [k, { name: a.name, bank: 0, cash: 0 }])) } : m.id === 'meatOpen' ? { ...m, value: { ...(m.value || {}), account: 0 } } : m);
       if (n === 'Audit') recs = recs.slice(-3000).reverse();
       out[n] = recs;

@@ -15,6 +15,7 @@ export default async function handler(req, res) {
       if (c.isNew && ex) { conflicts.push({ table: c.table, id: c.id }); continue; }
       if ((ex && !canWrite(me.role, c.table, ex.rec)) || (!c.del && !canWrite(me.role, c.table, c.rec))) { refused.push({ table: c.table, id: c.id, why: 'role' }); continue; }
       if ((ex && !dateOk(me.role, c.table, ex.rec)) || (!c.del && !dateOk(me.role, c.table, c.rec))) { refused.push({ table: c.table, id: c.id, why: 'Staff can only change today\'s records.' }); continue; }
+      if (me.role !== 'owner' && c.table === 'Expenses' && ((ex && ex.rec.by !== me.uid) || (!c.del && c.rec.by !== me.uid))) { refused.push({ table: c.table, id: c.id, why: 'Staff can only change expenses they entered.' }); continue; }
       c.ex = ex ? ex.rec : null;
       if (c.table === 'Users' && !c.del) {
         const r = { ...c.rec }; if (r.pin) { r.pin_hash = hashPin(r.pin); } else if (ex) r.pin_hash = ex.rec.pin_hash; delete r.pin;
