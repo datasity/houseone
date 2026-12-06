@@ -863,7 +863,7 @@ async function probe(){if(!/^https?:$/.test(location.protocol))return null;try{c
 async function start(){
  const h=await probe();
  if(!h||!h.configured){boot();return}
- REMOTE=true;Sync.load();if(/-git-|preview/.test(location.hostname))document.body.insertAdjacentHTML('afterbegin','<div style="background:#ffd84a;color:#2b2200;text-align:center;font-weight:800;padding:6px;font-size:13px">TEST VERSION · writes to the TEST sheet only</div>');
+ REMOTE=true;Sync.load();if(h.env==='preview'||/-git-/.test(location.hostname))document.body.insertAdjacentHTML('afterbegin','<div style="background:#ffd84a;color:#2b2200;text-align:center;font-weight:800;padding:6px;font-size:13px">TEST VERSION · writes to the TEST sheet only</div>');
  document.querySelector('.bar1').insertAdjacentHTML('beforeend','<span id="sync" class="who" hidden></span>');
  if(!h.ready){showSetup();return}
  try{const c=localStorage.getItem(RKEY);if(c){S=JSON.parse(c);migrate()}}catch(e){}
