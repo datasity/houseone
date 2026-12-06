@@ -160,8 +160,14 @@ export function canWrite(role, table, rec) {
   if (role === 'bar' && BAR_TABS.has(table)) return true;
   if (table === 'Debts') return area === 'ROOMS' ? rec.side === 'ROOMS' : (rec.side === 'BAR' || rec.side === 'MEAT');
   if (table === 'Expenses') return rec.account === area;
-  if (table === 'DayClose') return rec.account === area;
-  return false;
+  return false; // DayClose, Meta, Users, Rooms, Products: owner only
+}
+// The hotel's own calendar day. Staff may only write records dated today.
+export const lagosToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const DATED_TABLES = new Set(['Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
+export function dateOk(role, table, rec) {
+  if (role === 'owner' || !DATED_TABLES.has(table) || !rec) return true;
+  return String(rec.date || '') === lagosToday();
 }
 
 /* ---------- http helpers ---------- */
