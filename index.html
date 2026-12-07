@@ -1015,17 +1015,19 @@ const recBar=d=>barDay(d).recorded;
 const roomsFrom=()=>memo('rf',()=>{const ds=[...S.walkins.map(x=>x.date),...S.rests.map(x=>x.date),...S.bookings.map(b=>b.in),...S.payments.map(p=>p.date)].filter(Boolean).sort();const xr=Object.keys(XD).filter(d=>XD[d].rooms).sort()[0];return [ds[0]||'9999',xr||'9999'].sort()[0]});
 function recDaysUpTo(d,n){const out=[];for(let x=d;x>=S.settings.start&&out.length<n;x=add(x,-1))if(recBar(x))out.push(x);return out}
 const debtTotal=(side,d)=>sum(debtBalances(side,d),x=>x.bal);
-function positionOn(d){return memo('pos'+d,()=>{const b=barDay(d),a=acct('BAR',d);const stock=b.stockVal,bank=a.used,cash=a.cused,debt=debtTotal('BAR',d);return{stock,stockCost:b.stockCost,bank,cash,debt,total:stock+bank+cash+debt}})}
+/* the bar and kitchen account holds the meat money too: take the meat balance out to see the bar on its own */
+function positionOn(d){return memo('pos'+d,()=>{const b=barDay(d),a=acct('BAR',d),m=meatDay(d);const stock=b.stockVal,bank=a.used,cash=a.cused,debt=debtTotal('BAR',d),meat=m.aclose,mdebt=debtTotal('MEAT',d);
+ const money=bank+cash-meat;return{stock,stockCost:b.stockCost,bank,cash,debt,meat,mdebt,money,total:money+stock+debt,meatValue:meat+mdebt,combined:bank+cash+stock+debt}})}
 function roomsValueOn(d){return memo('rv'+d,()=>{const a=acct('ROOMS',d),debt=debtTotal('ROOMS',d);return{bank:a.used,cash:a.cused,debt,total:a.used+a.cused+debt}})}
 /* one row of every daily figure, used by the graph and the tables */
 function metricsOn(d){return memo('mt'+d,()=>{const r=roomsDay(d),b=barDay(d),m=meatDay(d),p=positionOn(d),nR=S.rooms.filter(x=>x.active).length,rk=d>=roomsFrom(),bk=recBar(d)||d>=S.settings.start;
  const R=v=>rk?v:null;
  return{roomIncome:R(r.income),roomsSold:R(r.sold),occ:R(r.sold/Math.max(1,nR)*100),adr:R(r.sold?r.nightInc/r.sold:0),roomMoney:R(r.cashIn+r.trIn),roomExp:R(r.expAll),shortRests:R(r.rests.length),
-  barSales:b.sales,barGP:b.gp,margin:b.sales?b.gp/b.sales*100:0,units:sum(b.lines,l=>l.sold),stockVal:b.stockVal,barDebt:p.debt,barBank:p.bank,barCash:p.cash,position:p.total,bought:b.bought,barExp:b.expAll,damages:b.loss,
+  barSales:b.sales,barGP:b.gp,margin:b.sales?b.gp/b.sales*100:0,units:sum(b.lines,l=>l.sold),stockVal:b.stockVal,barDebt:p.debt,barBank:p.bank,barCash:p.cash,barMoney:p.money,meatAcct:p.meat,position:p.total,bought:b.bought,barExp:b.expAll,damages:b.loss,
   meatSales:m.sales,meatProfit:m.profit,totalSales:(rk?r.income:0)+b.sales+m.sales}})}
 const METRICS=[['roomIncome','Room income','ngn','Rooms'],['roomsSold','Rooms sold','num','Rooms'],['occ','Occupancy','pct','Rooms'],['adr','Average room rate','ngn','Rooms'],['roomMoney','Room money received','ngn','Rooms'],['shortRests','Short rests','num','Rooms'],['roomExp','Room expenses','ngn','Rooms'],
- ['barSales','Bar sales','ngn','Bar'],['barGP','Bar gross profit','ngn','Bar'],['margin','Bar margin','pct','Bar'],['units','Bottles sold','num','Bar'],['stockVal','Stock value','ngn','Bar'],['barDebt','Bar debt owed','ngn','Bar'],['barBank','Bar bank balance','ngn','Bar'],['position','Bar business value','ngn','Bar'],['bought','Drinks bought','ngn','Bar'],['barExp','Bar expenses','ngn','Bar'],['damages','Damages','ngn','Bar'],
- ['meatSales','Meat sales','ngn','Meat'],['meatProfit','Meat profit','ngn','Meat'],['totalSales','Total sales (all)','ngn','Whole business']];
+ ['barSales','Bar sales','ngn','Bar'],['barGP','Bar gross profit','ngn','Bar'],['margin','Bar margin','pct','Bar'],['units','Bottles sold','num','Bar'],['stockVal','Stock value','ngn','Bar'],['barDebt','Bar debt owed','ngn','Bar'],['barBank','Account bank balance','ngn','Bar'],['barMoney','Bar money (meat taken out)','ngn','Bar'],['position','Bar business value','ngn','Bar'],['bought','Drinks bought','ngn','Bar'],['barExp','Bar expenses','ngn','Bar'],['damages','Damages','ngn','Bar'],
+ ['meatSales','Meat sales','ngn','Meat'],['meatAcct','Meat account balance','ngn','Meat'],['meatProfit','Meat profit','ngn','Meat'],['totalSales','Total sales (all)','ngn','Whole business']];
 const MDEF=Object.fromEntries(METRICS.map(m=>[m[0],m]));
 const fmtU=(u,v)=>u==='ngn'?ngn(v):u==='pct'?(Math.round(v*10)/10)+'%':(Math.round(v*10)/10).toLocaleString();
 const CCOL=['#001B36','#BA9A83','#315B82','#246044','#C99A3B','#A13E38'];
@@ -1082,7 +1084,7 @@ function barHealth(d){
   ['Bank reconciliation (latest day)',lastBank?ngn(lastBank.v):'none','within '+ngn(st.tol),!lastBank?'WATCH':Math.abs(lastBank.v)<=st.tol?'GOOD':'ACTION',lastBank?`${Math.abs(lastBank.v)<=st.tol?'Balanced':'Out by '+ngn(lastBank.v)} on ${nice(lastBank.d)}. Balanced on ${bal7} of the last ${ent7.length} days with a bank entry.`:'No bank balance entered yet.'],
   ['Debt owed to you',ngn(debt),'under 10% of 30-day sales',!s30||debt/s30<.1?'GOOD':debt/s30<.2?'WATCH':'ACTION',`Customers owe you ${ngn(debt)}, ${s30?Math.round(debt/s30*100):0}% of the last 30 days of sales (${ngn(s30)}).`],
   ['Money in slow / dead stock',Math.round(slowVal/Math.max(1,b.stockVal)*100)+'%','under 10% of stock',slowVal/Math.max(1,b.stockVal)<.1?'GOOD':slowVal/Math.max(1,b.stockVal)<.2?'WATCH':'ACTION',slow.length?`${ngn(slowVal)} is sitting in slow items: ${slow.map(r=>r.p.name).join(', ')}. Don't reorder these until they sell down.`:'No money tied up in slow items.'],
-  ['Bar business value',ngn(pos.total),'growing week on week',d7==null?'WATCH':pos.total>=d7?'GOOD':(d7-pos.total)/d7<.05?'WATCH':'ACTION',`Stock ${ngn(pos.stock)} + bank ${ngn(pos.bank)} + cash ${ngn(pos.cash)} + debts ${ngn(pos.debt)}${d7!=null?`, ${pos.total>=d7?'up':'down'} ${ngn(Math.abs(pos.total-d7))} on 7 days ago`:''}.`],
+  ['Bar business value (meat taken out)',ngn(pos.total),'growing week on week',d7==null?'WATCH':pos.total>=d7?'GOOD':(d7-pos.total)/d7<.05?'WATCH':'ACTION',`Bar money ${ngn(pos.money)} (account ${ngn(pos.bank+pos.cash)} less meat ${ngn(pos.meat)}) + stock ${ngn(pos.stock)} + debts ${ngn(pos.debt)}${d7!=null?`, ${pos.total>=d7?'up':'down'} ${ngn(Math.abs(pos.total-d7))} on 7 days ago`:''}. With meat it is ${ngn(pos.combined)}, the Excel position.`],
   ['Meat debt owed',ngn(mdebt),'under 10% of 30-day meat sales',!m30||mdebt/m30<.1?'GOOD':mdebt/m30<.2?'WATCH':'ACTION',`Meat customers owe ${ngn(mdebt)} (kept apart from bar debts). Meat sales last 30 days: ${ngn(m30)}.`],
   ['Meat account (restock money)',ngn(mm.aclose),'above ₦0',mm.aclose>0?'GOOD':mm.aclose===0?'WATCH':'ACTION',`Meat money available to restock: ${ngn(mm.aclose)}. Meat stock left: ${mm.close}.`]];
  return{checks,cover,dailyVal,s7,s7p,s30,pos,bp};
@@ -1177,14 +1179,25 @@ function rangeDays(){const r=SUB.arange||'60';let from=r==='all'?S.settings.star
 const rangeSel=()=>`<div class="seg">${[['30','30 days'],['60','60 days'],['90','90 days'],['month','This month'],['all','All']].map(([v,l])=>`<button class="${(SUB.arange||'60')===v?'on':''}" data-seg="arange|${v}">${l}</button>`).join('')}</div>`;
 function anaValue(){
  const days=rangeDays(),P=days.map(positionOn),now=positionOn(WD),r7=recDaysUpTo(WD,8),wk=r7[7]?positionOn(r7[7]):null,ms=positionOn(days[0]);
- const RV=roomsValueOn(WD),mAcc=meatDay(WD).aclose;
+ const RV=roomsValueOn(WD);
  const delta=(a,b)=>b==null?'':`<span style="color:${a>=b?'var(--ok)':'var(--bad)'};font-weight:700">${a>=b?'▲':'▼'} ${ngn(Math.abs(a-b))}</span>`;
  return `<div class="row" style="margin-bottom:12px">${rangeSel()}</div>
- <div class="kpis">${kpi('Bar business value',ngn(now.total),true)}${kpi('Stock (sell value)',ngn(now.stock))}${kpi('Debts owed to bar',ngn(now.debt))}${kpi('Bar bank',ngn(now.bank))}${kpi('Bar cash',ngn(now.cash))}</div>
- <div class="grid2"><div class="panel"><h2>Bar business value over time</h2>${lineChart(days,[{name:'Business value',unit:'ngn',color:CCOL[0],vals:P.map(p=>p.total)},{name:'Stock (sell)',unit:'ngn',color:CCOL[1],vals:P.map(p=>p.stock)},{name:'Bank',unit:'ngn',color:CCOL[2],vals:P.map(p=>p.bank)},{name:'Debts owed',unit:'ngn',color:CCOL[5],vals:P.map(p=>p.debt)}])}</div>
- <div><div class="panel"><h2>Bar position · ${nice(WD)}</h2><table class="rec"><tr><td>Stock at selling price</td><td>${ngn(now.stock)}</td></tr><tr><td class="mut">(stock at cost price)</td><td class="mut">${ngn(now.stockCost)}</td></tr><tr><td>Bank (bar and kitchen account)</td><td>${ngn(now.bank)}</td></tr><tr><td>Cash in hand</td><td>${ngn(now.cash)}</td></tr><tr><td>Debts customers owe the bar</td><td>${ngn(now.debt)}</td></tr><tr class="t"><td>Bar business value</td><td>${ngn(now.total)}</td></tr><tr><td>Change on 7 recorded days ago</td><td>${wk?delta(now.total,wk.total):'-'}</td></tr><tr><td>Change since ${nice(days[0])}</td><td>${delta(now.total,ms.total)}</td></tr></table><p class="mut" style="font-size:13px;margin:10px 0 0">Same as the Excel "Position (stock + bank + cash + debt)". Meat account (${ngn(mAcc)}) sits inside the same bank.</p></div>
- <div class="panel"><h2>Rooms account · ${nice(WD)}</h2><table class="rec"><tr><td>Bank (rooms account)</td><td>${ngn(RV.bank)}</td></tr><tr><td>Cash in hand</td><td>${ngn(RV.cash)}</td></tr><tr><td>Room debts owed</td><td>${ngn(RV.debt)}</td></tr><tr class="t"><td>Rooms value</td><td>${ngn(RV.total)}</td></tr></table></div>
- <div class="panel" style="background:var(--ho-navy);color:#fff;border-color:var(--ho-navy)"><div style="font-size:13px;color:#C8D2DC;font-weight:700">WHOLE BUSINESS (bar value + rooms value)</div><div style="font-size:30px;font-weight:800;margin-top:4px">${ngn(now.total+RV.total)}</div></div></div></div>`;
+ <div class="kpis">${kpi('Bar business value',ngn(now.total),true)}${kpi('Bar money (meat taken out)',ngn(now.money))}${kpi('Stock (sell value)',ngn(now.stock))}${kpi('Debts owed to bar',ngn(now.debt))}${kpi('Meat value',ngn(now.meatValue))}</div>
+ <div class="grid2"><div>
+  <div class="panel"><h2>1. Bar and kitchen account, split · ${nice(WD)}</h2><table class="rec">
+   <tr><td>Bank balance</td><td>${ngn(now.bank)}</td></tr><tr><td>Cash in hand</td><td>${ngn(now.cash)}</td></tr>
+   <tr class="t"><td>Account total (bar and meat together)</td><td>${ngn(now.bank+now.cash)}</td></tr>
+   <tr><td>Less meat account balance</td><td>${ngn(-now.meat)}</td></tr>
+   <tr class="t"><td>Bar money (meat taken out)</td><td>${ngn(now.money)}</td></tr></table></div>
+  <div class="panel"><h2>2. Bar business value</h2><table class="rec">
+   <tr><td>Bar money (meat taken out)</td><td>${ngn(now.money)}</td></tr><tr><td>Add stock at selling price</td><td>${ngn(now.stock)}</td></tr><tr><td class="mut">(stock at cost price)</td><td class="mut">${ngn(now.stockCost)}</td></tr><tr><td>Add debts customers owe the bar</td><td>${ngn(now.debt)}</td></tr>
+   <tr class="t"><td>Bar business value</td><td>${ngn(now.total)}</td></tr><tr><td>Change on 7 recorded days ago</td><td>${wk?delta(now.total,wk.total):'-'}</td></tr><tr><td>Change since ${nice(days[0])}</td><td>${delta(now.total,ms.total)}</td></tr></table></div>
+  <div class="panel"><h2>3. Meat value</h2><table class="rec"><tr><td>Meat account balance</td><td>${ngn(now.meat)}</td></tr><tr><td>Add meat debts owed</td><td>${ngn(now.mdebt)}</td></tr><tr class="t"><td>Meat value</td><td>${ngn(now.meatValue)}</td></tr><tr><td class="mut">Bar + meat together (the Excel position)</td><td class="mut">${ngn(now.combined)}</td></tr></table></div>
+ </div><div>
+  <div class="panel"><h2>Bar business value over time</h2>${lineChart(days,[{name:'Bar business value',unit:'ngn',color:CCOL[0],vals:P.map(p=>p.total)},{name:'Stock (sell)',unit:'ngn',color:CCOL[1],vals:P.map(p=>p.stock)},{name:'Bar money',unit:'ngn',color:CCOL[2],vals:P.map(p=>p.money)},{name:'Meat account',unit:'ngn',color:CCOL[3],vals:P.map(p=>p.meat)},{name:'Debts owed',unit:'ngn',color:CCOL[5],vals:P.map(p=>p.debt)}])}</div>
+  <div class="panel"><h2>Rooms account · ${nice(WD)}</h2><table class="rec"><tr><td>Bank (rooms account)</td><td>${ngn(RV.bank)}</td></tr><tr><td>Cash in hand</td><td>${ngn(RV.cash)}</td></tr><tr><td>Room debts owed</td><td>${ngn(RV.debt)}</td></tr><tr class="t"><td>Rooms value</td><td>${ngn(RV.total)}</td></tr></table></div>
+  <div class="panel" style="background:var(--ho-navy);color:#fff;border-color:var(--ho-navy)"><div style="font-size:13px;color:#C8D2DC;font-weight:700">WHOLE BUSINESS (bar + meat + rooms)</div><div style="font-size:30px;font-weight:800;margin-top:4px">${ngn(now.total+now.meatValue+RV.total)}</div></div>
+ </div></div>`;
 }
 function anaTrends(){
  const days=rangeDays(),sel=(SUB.amet||'roomIncome,barSales').split(',').filter(k=>MDEF[k]).slice(0,4),avg=!!SUB.aavg;
