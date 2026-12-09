@@ -28,7 +28,7 @@ export default async function handler(req, res) {
     const stamp = new Date().toISOString();
     // the server's own record of every change: who, what, before and after. Cannot be skipped by a phone.
     const strip = o => { if (!o) return ''; const { pin, pin_hash, ...r } = o; return JSON.stringify(r).slice(0, 4000); };
-    const NAMES = { Walkins: 'walk-in', ShortRests: 'short rest', Payments: 'payment', Debts: 'debt line', Expenses: 'expense', BarDays: 'bar money', BarLines: 'bar stock line', MeatDays: 'meat day', DayClose: 'close of day', Bookings: 'booking', Blocks: 'out-of-order', Rooms: 'room', Products: 'product', Users: 'person', Meta: 'setting' };
+    const NAMES = { Walkins: 'walk-in', ShortRests: 'short rest', Payments: 'payment', Debts: 'debt line', Expenses: 'expense', BarDays: 'bar money', BarLines: 'bar stock line', MeatDays: 'meat day', DayClose: 'close of day', KitchenCapital: 'kitchen capital', Receipts: 'receipt', Bookings: 'booking', Blocks: 'out-of-order', Rooms: 'room', Products: 'product', Users: 'person', Meta: 'setting' };
     const serverAudit = ok.map((c, i) => ({
       id: 'S' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5), ts: stamp, user: me.name, role: me.role,
       action: (c.del ? 'Deleted ' : c.ex ? 'Changed ' : 'Added ') + (NAMES[c.table] || c.table),

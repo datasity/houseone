@@ -32,6 +32,7 @@ export const TABLES = {
   MeatDays: ['id', 'date', 'sales', 'cash', 'inQty', 'soldQty', 'spoilt', 'spendBank', 'spendCash', 'src'],
   DayClose: ['id', 'account', 'date', 'bankActual', 'override', 'banked', 'cashCount', 'otherCash', 'otherTransfer', 'src'],
   Receipts: ['id', 'no', 'date', 'kind', 'ref', 'guest', 'amount', 'by', 'src'],
+  KitchenCapital: ['id', 'date', 'amount', 'paid', 'note', 'by', 'src'],
   Audit: ['id', 'ts', 'user', 'role', 'action', 'ref', 'before'],
 };
 const cols = t => [...TABLES[t], ...SYS];
@@ -158,7 +159,7 @@ export const setupKeyOk = k => { const s = ENV().setupKey; return !!s && typeof 
 
 /* ---------- who may write what (checked on the server, whatever the browser says) ---------- */
 const ROOM_TABS = new Set(['Bookings', 'Blocks', 'Walkins', 'ShortRests', 'Payments', 'Receipts']);
-const BAR_TABS = new Set(['BarDays', 'BarLines', 'MeatDays']);
+const BAR_TABS = new Set(['BarDays', 'BarLines', 'MeatDays', 'KitchenCapital']);
 export function canWrite(role, table, rec) {
   if (role === 'owner') return true;
   if (!rec) return false;
@@ -172,7 +173,7 @@ export function canWrite(role, table, rec) {
 }
 // The hotel's own calendar day. Staff may only write records dated today.
 export const lagosToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-export const DATED_TABLES = new Set(['Receipts', 'Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
+export const DATED_TABLES = new Set(['KitchenCapital', 'Receipts', 'Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
 export function dateOk(role, table, rec) {
   if (role === 'owner' || !DATED_TABLES.has(table) || !rec) return true;
   return String(rec.date || '') === lagosToday();
