@@ -412,7 +412,7 @@ function seed(){
   bookings:[{id:'B001',guest:'Alajahi K1',phone:'',room:'R2',in:'2026-12-06',out:'2026-12-07',rate:13500,status:'Booked',booked:eve,cancelDate:'',fee:0,note:'From the room record'}],
   blocks:[],walkins:[],rests:[],payments:[],
   debts:OPEN_BAR_DEBTS.map(([n,a])=>({id:uid('D'),date:eve,side:'BAR',name:n,type:'open',amount:a,method:''})),
-  expenses:[],receipts:[],kcap:[],bar:{},meat:{},close:{},audit:[],seq:{B:1}};
+  expenses:[],receipts:[],kcap:[],loans:[],loanPays:[],bar:{},meat:{},close:{},audit:[],seq:{B:1}};
 }
 
 /* ================= data layer (phase 5 swaps these for the Google Sheets API) ================= */
@@ -421,7 +421,7 @@ let S, VER=0, ME=null, REMOTE=false;
 const lagosToday=()=>{try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}catch(e){return ds(new Date())}};
 const isStaff=()=>!!ME&&ME.role!=='owner';
 const editable=d=>!isStaff()||d===lagosToday();
-const DATED={walkins:1,rests:1,payments:1,debts:1,expenses:1,receipts:1,kcap:1};
+const DATED={walkins:1,rests:1,payments:1,debts:1,expenses:1,receipts:1,kcap:1,loans:1,loanPays:1};
 const seeExp=x=>!isStaff()||x.by===ME.id;
 function guard(col,rec){
  if(!isStaff())return;
@@ -503,7 +503,7 @@ function roomsDay(d){return memo('rd'+d,()=>{
  const owingLeft=sum(walks,w=>Math.max(0,wOwe(w)))+sum(rests,x=>Math.max(0,rOwe(x)));
  const newDebt=sum(debts.filter(x=>x.type==='new'),x=>x.amount);
  return{rows,sold,occ:sold/Math.max(1,rows.length),nightInc,restInc:sum(rests,x=>x.amount),fees,income:nightInc+sum(rests,x=>x.amount)+fees+N(c.otherCash)+N(c.otherTransfer),
-  cashIn,trIn,posIn,transferIn:trIn-posIn,brC,brT,expBank:sum(exp.filter(x=>x.paid==='bank'),x=>x.amount),expCash:sum(exp.filter(x=>x.paid!=='bank'),x=>x.amount),expAll:sum(exp,x=>x.amount),
+  cashIn,trIn,posIn,transferIn:trIn-posIn,brC,brT,expBank:sum(exp.filter(x=>x.paid==='bank'),x=>x.amount),expCash:sum(exp.filter(isCashPay),x=>x.amount),expLoan:sum(exp.filter(x=>x.paid==='loan'),x=>x.amount),expAll:sum(exp,x=>x.amount),
   owingLeft,newDebt,walks,rests,pays}
 })}
 
@@ -518,12 +518,38 @@ const ASSET_GROUP='Furniture and equipment';
 const catOptions=cur=>{const defs=(S.catDefs||[]).filter(c=>c.active!==false||c.name===cur),groups=[...new Set([...CAT_GROUPS,...defs.map(c=>c.group)])];return groups.map(g=>{const cs=defs.filter(c=>c.group===g);return cs.length?`<optgroup label="${esc(g)}">${cs.map(c=>`<option value="${esc(c.name)}" ${c.name===cur?'selected':''}>${esc(c.name)}${c.name===KITCHEN_CAT?' (goes to kitchen capital)':''}</option>`).join('')}</optgroup>`:''}).join('')};
 /* kitchen capital: money put into ingredients. Recorded once, here only, so the bank is charged once */
 const capOn=(d,paid)=>sum(S.kcap.filter(k=>k.date===d&&(!paid||k.paid===paid)),k=>k.amount);
+/* loans: money the business borrowed. Kept in its own loan account unless it was paid straight into a bank account.
+   Spending from a loan (expenses or kitchen capital paid by "loan money") never touches the bar or rooms bank. */
+const isCashPay=x=>x.paid!=='bank'&&x.paid!=='loan';
+const LOAN_FOR=[['KITCHEN','Kitchen and meat'],['BAR','Bar'],['ROOMS','Rooms'],['ALL','Whole business']];
+const LOAN_INTO=[['LOAN','Loan account (kept separate)'],['BAR','Bar and kitchen bank'],['ROOMS','Rooms bank']];
+const PAY_FROM=[['BAR|bank','Bar and kitchen bank'],['BAR|cash','Bar and kitchen cash'],['ROOMS|bank','Rooms bank'],['ROOMS|cash','Rooms cash'],['LOAN','Unspent loan money'],['OWNER','Owner, outside the business']];
+const loanName=l=>l?`${l.lender} · ${nice(l.date)}`:'loan';
+const loanIn=(acc,d)=>sum(S.loans.filter(l=>l.into===acc&&l.date===d),l=>l.amount);
+const loanOut=(from,d)=>sum(S.loanPays.filter(p=>p.from===from&&p.date===d),p=>p.amount);
+function loanStat(l,upTo){upTo=upTo||'9999';
+ const pays=S.loanPays.filter(p=>p.loan===l.id&&p.date<=upTo).sort((a,b)=>a.date<b.date?-1:1);
+ const exps=S.expenses.filter(x=>x.paid==='loan'&&x.loan===l.id&&x.date<=upTo),caps=S.kcap.filter(k=>k.paid==='loan'&&k.loan===l.id&&k.date<=upTo);
+ const live=l.date<=upTo,borrowed=live?N(l.amount):0,toRepay=live?(N(l.repay)||N(l.amount)):0,repaid=sum(pays,p=>p.amount);
+ const spent=sum(exps,x=>x.amount)+sum(caps,k=>k.amount)+sum(pays.filter(p=>p.from==='LOAN'),p=>p.amount);
+ const unspent=l.into==='LOAN'?borrowed-spent:0,owed=Math.max(0,toRepay-repaid);
+ const overdue=!!(l.due&&owed>0&&l.due<(upTo==='9999'?WD:upTo));
+ return{borrowed,toRepay,extra:toRepay-borrowed,repaid,owed,spent,unspent,pays,exps,caps,overdue,pct:toRepay?Math.min(100,repaid/toRepay*100):0,done:toRepay>0&&owed<=0}}
+function loansOn(d,area){const L=S.loans.filter(l=>l.date<=d&&(!area||l.area===area)).map(l=>({l,...loanStat(l,d)}));
+ return{list:L,borrowed:sum(L,x=>x.borrowed),toRepay:sum(L,x=>x.toRepay),repaid:sum(L,x=>x.repaid),owed:sum(L,x=>x.owed),unspent:sum(L,x=>x.unspent),extra:sum(L,x=>x.extra)}}
+const payLabel=x=>x.paid==='bank'?'Bank':x.paid==='loan'?'Loan · '+esc((S.loans.find(l=>l.id===x.loan)||{}).lender||''):'Cash';
+/* "Paid by" choices: cash, bank, and for the owner each loan that still has money in the loan account */
+function payChoices(curLoan,curAmt){const base=[['cash','Cash'],['bank','Bank']];if(ME.role!=='owner')return base;
+ return base.concat(S.loans.filter(l=>l.into==='LOAN').map(l=>{let left=loanStat(l).unspent;if(curLoan===l.id)left+=N(curAmt);return[l,left]}).filter(([l,left])=>left>0||curLoan===l.id).map(([l,left])=>['loan|'+l.id,`Loan money · ${l.lender} (${ngn(left)} left)`]))}
+const payVal=x=>x.paid==='loan'?'loan|'+x.loan:x.paid;
+function readPay(id,amt,old){const v0=v(id);if(!v0.startsWith('loan|'))return{paid:v0,loan:''};const lid=v0.slice(5),l=S.loans.find(z=>z.id===lid);let left=loanStat(l).unspent;if(old&&old.paid==='loan'&&old.loan===lid)left+=N(old.amount);
+ if(amt>left)return{err:`Only ${ngn(left)} of the ${l.lender} loan is left to spend.`};return{paid:'loan',loan:lid}}
 /* price history: each product/room keeps dated prices; a day always uses the price that was live that day */
 const histAt=(h,d)=>{let r=h[0];for(const x of h)if(x.from<=d)r=x;return r};
 const at=(p,d)=>{if(!p.hist||!p.hist.length)return p;const h=histAt(p.hist,d);return{...p,price:N(h.price),costCtn:N(h.costCtn)}};
 const roomAt=(r,d)=>{if(!r.hist||!r.hist.length)return r;const h=histAt(r.hist,d);return{...r,rate:N(h.rate),short:N(h.short)}};
 function migrate(){
- if(!S.receipts)S.receipts=[];if(!S.kcap)S.kcap=[];
+ if(!S.receipts)S.receipts=[];if(!S.kcap)S.kcap=[];if(!S.loans)S.loans=[];if(!S.loanPays)S.loanPays=[];
  if(!S.catDefs||!S.catDefs.length){const known=Object.fromEntries(DEFAULT_CATS.map(c=>[c.name,c]));const names=[...new Set([...DEFAULT_CATS.map(c=>c.name),...(S.cats||[]),...S.expenses.map(x=>x.category).filter(Boolean)])];S.catDefs=names.map(n=>known[n]?{...known[n]}:{name:n,group:'Other',active:true})}
  S.cats=S.catDefs.filter(c=>c.active!==false).map(c=>c.name);
  S.products.forEach(p=>{if(!p.hist)p.hist=[{from:'2000-01-01',to:'',price:N(p.price),costCtn:N(p.costCtn)}]});
@@ -563,7 +589,7 @@ const lines=prods().map(p0=>at(p0,d)).map(p=>({p,...(st[p.id]||{open:N(p.open),c
  const recorded=lines.some(l=>l.sold||l.ctn||l.dmg)||bd.cash!=null&&bd.cash!=='';
  return{lines,sales,gp:sum(lines,l=>l.gp),loss:sum(lines,l=>l.loss),stockVal:sum(lines,l=>l.close*N(l.p.price)),stockCost:sum(lines,l=>l.close*costU(l.p)),
   credit,repaid,cash:N(bd.cash),pos:N(bd.pos),bought:N(bd.bought),collect:sales-credit+repaid,trExp:sales-credit+repaid-N(bd.cash)-N(bd.pos),
-  expBank:sum(exp.filter(x=>x.paid==='bank'),x=>x.amount),expCash:sum(exp.filter(x=>x.paid!=='bank'),x=>x.amount),expAll:sum(exp,x=>x.amount),recorded,
+  expBank:sum(exp.filter(x=>x.paid==='bank'),x=>x.amount),expCash:sum(exp.filter(isCashPay),x=>x.amount),expLoan:sum(exp.filter(x=>x.paid==='loan'),x=>x.amount),expAll:sum(exp,x=>x.amount),recorded,
   cartonCost:sum(lines,l=>l.ctn*N(l.p.costCtn))}
 })}
 function meatDay(d){return memo('md'+d,()=>{
@@ -572,9 +598,9 @@ function meatDay(d){return memo('md'+d,()=>{
   const m=S.meat[x]||{};const debts=S.debts.filter(y=>y.side==='MEAT'&&y.date===x);
   const credit=sum(debts.filter(y=>y.type==='new'),y=>y.amount),repaid=sum(debts.filter(y=>y.type==='paid'),y=>y.amount);
   const collect=N(m.sales)-credit+repaid,open=stock,aopen=acct;
-  const sB=N(m.spendBank)+capOn(x,'bank'),sC=N(m.spendCash)+capOn(x,'cash');
+  const sB=N(m.spendBank)+capOn(x,'bank'),sC=N(m.spendCash)+capOn(x,'cash'),sL=capOn(x,'loan');
   stock=open+N(m.inQty)-N(m.soldQty)-N(m.spoilt);acct=aopen+collect-sB-sC;
-  res={...m,sales:N(m.sales),cash:N(m.cash),pos:N(m.pos),credit,repaid,collect,trExp:collect-N(m.cash)-N(m.pos),open,close:stock,aopen,aclose:acct,spendBank:sB,spendCash:sC,capital:sB+sC,profit:N(m.sales)};
+  res={...m,sales:N(m.sales),cash:N(m.cash),pos:N(m.pos),credit,repaid,collect,trExp:collect-N(m.cash)-N(m.pos),open,close:stock,aopen,aclose:acct,spendBank:sB,spendCash:sC,spendLoan:sL,capital:sB+sC+sL,profit:N(m.sales)};
  }
  return res||{sales:0,cash:0,pos:0,credit:0,repaid:0,collect:0,trExp:0,open:stock,close:stock,aopen:acct,aclose:acct,spendBank:0,spendCash:0,capital:0,profit:0};
 })}
@@ -608,9 +634,9 @@ function buyPlan(d){return memo('bp'+d,()=>{
 })}
 
 function kitchenBatches(upTo){return memo('kb'+upTo,()=>{
- const caps=[...new Set(S.kcap.filter(k=>k.date<=upTo).map(k=>k.date).concat(Object.keys(S.meat).filter(d=>d<=upTo&&(N(S.meat[d].spendBank)||N(S.meat[d].spendCash)))))].filter(d=>d>=S.settings.start).sort();
+ const caps=[...new Set(S.kcap.filter(k=>k.date<=upTo&&N(k.amount)).map(k=>k.date).concat(Object.keys(S.meat).filter(d=>d<=upTo&&(N(S.meat[d].spendBank)||N(S.meat[d].spendCash)))))].filter(d=>d>=S.settings.start).sort();
  const out=[];caps.forEach((d,i)=>{const end=i+1<caps.length?add(caps[i+1],-1):upTo;let sales=0,days=0;for(let x=d;x<=end;x=add(x,1)){sales+=meatDay(x).sales;days++}
-  const capital=meatDay(d).spendBank+meatDay(d).spendCash;out.push({start:d,end,capital,sales,profit:sales-capital,days,current:i===caps.length-1,entries:S.kcap.filter(k=>k.date===d)})});
+  const capital=meatDay(d).capital;out.push({start:d,end,capital,sales,profit:sales-capital,days,current:i===caps.length-1,entries:S.kcap.filter(k=>k.date===d)})});
  let pre=0;const first=caps[0]||add(upTo,1);for(let x=S.settings.start;x<first&&x<=upTo;x=add(x,1))pre+=meatDay(x).sales;
  return{batches:out,preSales:pre};
 })}
@@ -621,11 +647,11 @@ function acct(id,d){return memo('ac'+id+d,()=>{
   const c=S.close[id+'|'+x]||{};const open=c.override!==''&&c.override!=null?N(c.override):bank;
   let lines,cashLines;
   if(id==='BAR'){const b=barDay(x),m=meatDay(x);
-   lines=[['Bar transfers and POS expected (sales - credit + debts repaid - cash)',b.trExp+b.pos],['Meat transfers and POS expected',m.trExp+m.pos],['Cash paid into bank',N(c.banked)],['Drinks bought',-b.bought],['Meat restock / kitchen from bank',-m.spendBank],['Bar expenses from bank',-b.expBank]];
-   cashLines=[['Bar cash received',b.cash],['Meat cash received',m.cash],['Bar expenses in cash',-b.expCash],['Meat restock / kitchen in cash',-m.spendCash],['Cash paid into bank',-N(c.banked)]];
+   lines=[['Bar transfers and POS expected (sales - credit + debts repaid - cash)',b.trExp+b.pos],['Meat transfers and POS expected',m.trExp+m.pos],['Cash paid into bank',N(c.banked)],['Drinks bought',-b.bought],['Meat restock / kitchen from bank',-m.spendBank],['Bar expenses from bank',-b.expBank],...[['Loan money paid into this bank',loanIn('BAR',x)],['Loan repayments from bank',-loanOut('BAR|bank',x)]].filter(l=>l[1])];
+   cashLines=[['Bar cash received',b.cash],['Meat cash received',m.cash],['Bar expenses in cash',-b.expCash],['Meat restock / kitchen in cash',-m.spendCash],['Cash paid into bank',-N(c.banked)],...[['Loan repayments in cash',-loanOut('BAR|cash',x)]].filter(l=>l[1])];
   }else{const r=roomsDay(x);
-   lines=[['Walk-ins paid by transfer today',r.brT.walk],['Short rest by transfer today',r.brT.rest],['Booking money received by transfer TODAY (deposits, payments, less refunds)',r.brT.book],['Room debts paid by transfer today',r.brT.debt],['Cash paid into bank',N(c.banked)],['Room expenses from bank',-r.expBank]];
-   cashLines=[['Walk-ins paid in cash today',r.brC.walk],['Short rest in cash today',r.brC.rest],['Booking money received in cash TODAY',r.brC.book],['Room debts paid in cash today',r.brC.debt],['Room expenses in cash',-r.expCash],['Cash paid into bank',-N(c.banked)]];
+   lines=[['Walk-ins paid by transfer today',r.brT.walk],['Short rest by transfer today',r.brT.rest],['Booking money received by transfer TODAY (deposits, payments, less refunds)',r.brT.book],['Room debts paid by transfer today',r.brT.debt],['Cash paid into bank',N(c.banked)],['Room expenses from bank',-r.expBank],...[['Loan money paid into this bank',loanIn('ROOMS',x)],['Loan repayments from bank',-loanOut('ROOMS|bank',x)]].filter(l=>l[1])];
+   cashLines=[['Walk-ins paid in cash today',r.brC.walk],['Short rest in cash today',r.brC.rest],['Booking money received in cash TODAY',r.brC.book],['Room debts paid in cash today',r.brC.debt],['Room expenses in cash',-r.expCash],['Cash paid into bank',-N(c.banked)],...[['Loan repayments in cash',-loanOut('ROOMS|cash',x)]].filter(l=>l[1])];
   }
   const exp=open+sum(lines,l=>l[1]),act=c.bankActual===''||c.bankActual==null?null:N(c.bankActual);
   const copen=c.cashOverride!==''&&c.cashOverride!=null?N(c.cashOverride):cash;const cexp=copen+sum(cashLines,l=>l[1]),cact=c.cashCount===''||c.cashCount==null?null:N(c.cashCount);
@@ -666,9 +692,9 @@ function debtEdit(x,side,name){
 
 /* ================= session, roles, routing ================= */
 const ROLES={owner:'Owner',desk:'Front desk',bar:'Bar'};
-const TABS=[['today','Today',['owner','desk','bar']],['rooms','Rooms',['owner','desk']],['bar','Bar',['owner','bar']],['kitchen','Kitchen',['owner','bar']],['debts','Debts',['owner','desk','bar']],['expenses','Expenses',['owner','desk','bar']],['takings','Takings',['owner','desk','bar']],['close','Close the day',['owner']],['audit','Audit trail',['owner']],['reports','Reports',['owner']],['analysis','Analysis',['owner']],['prices','Prices',['owner']],['settings','Settings',['owner']]];
-const NAV_LABEL={today:'Today',rooms:'Rooms',bar:'Bar',kitchen:'Kitchen & Meat',debts:'Debts',expenses:'Expenses',takings:'Takings',close:'Close the Day',audit:'Audit trail',reports:'Reports',analysis:'Analysis',prices:'Prices',settings:'Settings'};
-const NAV_GROUPS=[['Operations',['today','rooms']],['Sales',['bar','kitchen','debts']],['Finance',['expenses','takings','close']],['Management',['analysis','reports','prices','audit','settings']]];
+const TABS=[['today','Today',['owner','desk','bar']],['rooms','Rooms',['owner','desk']],['bar','Bar',['owner','bar']],['kitchen','Kitchen',['owner','bar']],['debts','Debts',['owner','desk','bar']],['expenses','Expenses',['owner','desk','bar']],['takings','Takings',['owner','desk','bar']],['close','Close the day',['owner']],['loans','Loans',['owner']],['audit','Audit trail',['owner']],['reports','Reports',['owner']],['analysis','Analysis',['owner']],['prices','Prices',['owner']],['settings','Settings',['owner']]];
+const NAV_LABEL={today:'Today',rooms:'Rooms',bar:'Bar',kitchen:'Kitchen & Meat',debts:'Debts',expenses:'Expenses',takings:'Takings',close:'Close the Day',loans:'Loans',audit:'Audit trail',reports:'Reports',analysis:'Analysis',prices:'Prices',settings:'Settings'};
+const NAV_GROUPS=[['Operations',['today','rooms']],['Sales',['bar','kitchen','debts']],['Finance',['expenses','takings','close','loans']],['Management',['analysis','reports','prices','audit','settings']]];
 const BNAV={owner:['today','rooms','bar'],desk:['today','rooms','debts'],bar:['today','bar','kitchen']};
 document.addEventListener('click',e=>{if(e.target.closest('#navtoggle')){if(matchMedia('(max-width:900px)').matches){$('#more').classList.add('open');$('#more').classList.add('all')}else{document.body.classList.toggle('nav-collapsed');try{localStorage.setItem('ho_nav',document.body.classList.contains('nav-collapsed')?'1':'')}catch(er){}}return}if(e.target.closest('[data-gotoday]')){WD=lagosToday()<S.settings.start?S.settings.start:lagosToday();$('#wdate').value=WD;render();return}const t=e.target.closest('[data-signout],[data-more],[data-moreclose]');if(!t)return;if(t.dataset.signout!==undefined){$('#more').classList.remove('open');$('#logout').click()}else if(t.dataset.more!==undefined)$('#more').classList.add('open');else $('#more').classList.remove('open')});
 const can=t=>ME&&TABS.find(x=>x[0]===t)?.[2].includes(ME.role);
@@ -817,10 +843,10 @@ function debtForm(side,type,name='',amt=''){
  dialog(`${type==='new'?'New debt':'Debt payment'} · ${side==='BAR'?'Bar':side==='MEAT'?'Meat':'Rooms'}`,`${fld('dn','Name',`<input id="dn" list="dnl" value="${esc(name)}"><datalist id="dnl">${debtBalances(side,WD).map(d=>`<option value="${esc(d.name)}">`).join('')}</datalist>`)}<div class="f2">${num('da','Amount',amt)}${type==='paid'?sel('dm','Paid by',[['cash','Cash'],['transfer','Transfer'],['pos','POS']],'cash'):''}</div><p class="mut">Date: ${nice(WD)}.</p>`,
  [{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(!v('dn'))return derr('Type the name.');if(N(v('da'))<=0)return derr('Type an amount above 0.');api.add('debts',{id:uid('D'),date:WD,side,name:v('dn'),type,amount:N(v('da')),method:type==='paid'?v('dm'):''},type==='new'?'New debt':'Debt paid');toast('Saved');render()}}]);
 }
-function expenseForm(account,x){
- const isNew=!x;x=x||{account,category:S.cats[0],details:'',paid:'cash',amount:''};
- dialog(isNew?'Add expense · '+nice(WD):'Edit expense',`<div class="f2">${sel('ea','Account',myAccts().map(a=>[a,S.accounts[a].name]),x.account)}${fld('ec','Category',`<select id="ec">${catOptions(x.category)}</select>`)}</div>${txt('ed','What was bought',x.details)}<div class="f2">${sel('ep','Paid by',[['cash','Cash'],['bank','Bank']],x.paid)}${num('eam','Amount',x.amount)}</div>`,
- [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('expenses',x.id,'Deleted expense');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(N(v('eam'))<=0)return derr('Type the amount.');const rec={account:v('ea'),category:v('ec'),details:v('ed'),paid:v('ep'),amount:N(v('eam'))};
+function expenseForm(account,x,preset){
+ const isNew=!x;x=x||{account,category:S.cats[0],details:'',paid:'cash',amount:'',...(preset||{})};
+ dialog(isNew?'Add expense · '+nice(WD):'Edit expense',`<div class="f2">${sel('ea','Account',myAccts().map(a=>[a,S.accounts[a].name]),x.account)}${fld('ec','Category',`<select id="ec">${catOptions(x.category)}</select>`)}</div>${txt('ed','What was bought',x.details)}<div class="f2">${sel('ep','Paid by',payChoices(x.loan,isNew?0:x.amount),payVal(x))}${num('eam','Amount',x.amount)}</div>`,
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('expenses',x.id,'Deleted expense');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(N(v('eam'))<=0)return derr('Type the amount.');const pay=readPay('ep',N(v('eam')),isNew?null:x);if(pay.err)return derr(pay.err);const rec={account:v('ea'),category:v('ec'),details:v('ed'),paid:pay.paid,loan:pay.loan,amount:N(v('eam'))};
   if(isNew&&rec.category===KITCHEN_CAT&&rec.account==='BAR'){api.add('kcap',{id:uid('KC'),date:isStaff()?lagosToday():WD,amount:rec.amount,paid:rec.paid,note:rec.details||'Kitchen restock',by:ME.id},'Kitchen capital '+ngn(rec.amount));toast('Saved as kitchen capital, not an expense');render();return}
   isNew?api.add('expenses',{id:uid('E'),date:WD,by:ME.id,...rec},'Expense'):api.update('expenses',x.id,rec,'Edited expense');toast('Expense saved');render()}}]);
 }
@@ -888,6 +914,7 @@ VIEWS.today=()=>{
   r.rows.filter(x=>x.n.type==='clash').forEach(x=>alerts.push(['bad',`${x.r.name}: two guests on the same night. Fix the booking.`]));
 }
  if(role!=='desk'){buyPlan(WD).rows.filter(x=>x.action==='Out'||x.action==='Low').forEach(x=>alerts.push([x.action==='Out'?'bad':'warn',`${x.p.name}: ${x.action==='Out'?'out of stock':x.close+' left'}, buy ${x.buy||1} ctn.`]))}
+ if(role==='owner')S.loans.forEach(l=>{const t=loanStat(l);if(t.overdue)alerts.push(['bad',`Loan from ${l.lender}: ${ngn(t.owed)} still owed, due ${nice(l.due)}.`]);else if(l.due&&t.owed>0&&l.due<=add(WD,7))alerts.push(['warn',`Loan from ${l.lender}: ${ngn(t.owed)} due ${nice(l.due)}.`])});
  if(role==='owner')myAccts().forEach(a=>{const y=acct(a,add(WD,-1));if(WD>S.settings.start&&y&&y.act==null)alerts.push(['warn',`${S.accounts[a].name}: yesterday's bank balance was not entered.`]);if(y&&y.var!=null&&Math.abs(y.var)>S.settings.tol)alerts.push(['bad',`${S.accounts[a].name}: yesterday ${y.var>0?'over':'short'} by ${ngn(Math.abs(y.var))}.`])});
  const hr=new Date().getHours(),greet=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
  const acts=(role!=='bar'?`<button class="btn pri" data-a="newbk">New booking</button><button class="btn" data-a="rest">Short rest</button>`:'')+(role!=='desk'?`<a class="btn" href="#bar">Bar day sheet</a>`:'')+(role==='owner'?`<a class="btn" href="#close">Close the day</a>`:`<a class="btn" href="#takings">Takings</a>`);
@@ -959,12 +986,12 @@ VIEWS.bar=()=>{
  return h;
 };
 const firstMeatDay=()=>{for(let x=S.settings.start;x<=WD;x=add(x,1))if(N((S.meat[x]||{}).sales))return x;return WD};
-function capForm(k,opening){
- const isNew=!k;k=k||(opening?{date:firstMeatDay(),amount:'',paid:'bank',note:'Starting capital',opening:true}:{date:isStaff()?lagosToday():WD,amount:'',paid:'bank',note:''});opening=opening||k.opening;
- dialog(opening?(isNew?'Enter starting capital':'Edit starting capital'):isNew?'Add kitchen capital':'Edit kitchen capital',opening?`<p class="mut" style="margin-top:0">What the kitchen started with. Put the date it started (first meat sale is ${nice(firstMeatDay())}). Sales from that date count against this capital.</p><div class="f2">${dt('kd','Date the kitchen started',k.date)}${num('ka','Starting capital',k.amount)}${sel('kp','Paid by',[['bank','Bank'],['cash','Cash']],k.paid)}</div>${txt('kn','Note (optional)',k.note)}`:`<p class="mut" style="margin-top:0">Money put into ingredients and stock for the kitchen. This starts a new batch, and the batch's profit is its sales less this capital. Record it here only, not as an expense, so the bank is charged once.</p>
- <div class="f2">${isStaff()?`<input type="hidden" id="kd" value="${lagosToday()}"><p class="mut">For today, ${nice(lagosToday())}.</p>`:dt('kd','Date the money was spent',k.date)}${num('ka','Amount',k.amount)}${sel('kp','Paid by',[['bank','Bank'],['cash','Cash']],k.paid)}</div>${txt('kn','What was bought (optional)',k.note)}`,
+function capForm(k,opening,preset){
+ const isNew=!k;k=k||(preset?{date:WD,amount:'',paid:'bank',note:'',...preset}:opening?{date:firstMeatDay(),amount:'',paid:'bank',note:'Starting capital',opening:true}:{date:isStaff()?lagosToday():WD,amount:'',paid:'bank',note:''});opening=opening||k.opening;
+ dialog(opening?(isNew?'Enter starting capital':'Edit starting capital'):isNew?'Add kitchen capital':'Edit kitchen capital',opening?`<p class="mut" style="margin-top:0">What the kitchen started with. Put the date it started (first meat sale is ${nice(firstMeatDay())}). Sales from that date count against this capital.</p><div class="f2">${dt('kd','Date the kitchen started',k.date)}${num('ka','Starting capital',k.amount)}${sel('kp','Paid by',payChoices(k.loan,isNew?0:k.amount),payVal(k))}</div>${txt('kn','Note (optional)',k.note)}`:`<p class="mut" style="margin-top:0">Money put into ingredients and stock for the kitchen. This starts a new batch, and the batch's profit is its sales less this capital. Record it here only, not as an expense, so the bank is charged once.</p>
+ <div class="f2">${isStaff()?`<input type="hidden" id="kd" value="${lagosToday()}"><p class="mut">For today, ${nice(lagosToday())}.</p>`:dt('kd','Date the money was spent',k.date)}${num('ka','Amount',k.amount)}${sel('kp','Paid by',payChoices(k.loan,isNew?0:k.amount),payVal(k))}</div>${txt('kn','What was bought (optional)',k.note)}`,
  [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('kcap',k.id,'Deleted kitchen capital');toast('Deleted');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{if(!v('kd'))return derr('Pick the date.');if(N(v('ka'))<=0)return derr('Type the amount.');
-  const rec={date:v('kd'),amount:N(v('ka')),paid:v('kp'),note:v('kn'),...(opening?{opening:true}:{})};if(rec.date<S.settings.start)return derr('The date is before your records start ('+nice(S.settings.start)+').');isNew?api.add('kcap',{id:uid('KC'),by:ME.id,...rec},(opening?'Kitchen starting capital ':'Kitchen capital ')+ngn(rec.amount)):api.update('kcap',k.id,rec,'Edited kitchen capital');toast('Kitchen capital saved for '+nice(rec.date));render()}}]);
+  const pay=readPay('kp',N(v('ka')),isNew?null:k);if(pay.err)return derr(pay.err);const rec={date:v('kd'),amount:N(v('ka')),paid:pay.paid,loan:pay.loan,note:v('kn'),...(opening?{opening:true}:{})};if(rec.date<S.settings.start)return derr('The date is before your records start ('+nice(S.settings.start)+').');isNew?api.add('kcap',{id:uid('KC'),by:ME.id,...rec},(opening?'Kitchen starting capital ':'Kitchen capital ')+ngn(rec.amount)):api.update('kcap',k.id,rec,'Edited kitchen capital');toast('Kitchen capital saved for '+nice(rec.date));render()}}]);
 }
 const dupKitchenExp=d=>S.expenses.filter(x=>x.account==='BAR'&&x.category===KITCHEN_CAT&&(!d||x.date===d));
 VIEWS.kitchen=()=>{
@@ -976,12 +1003,12 @@ VIEWS.kitchen=()=>{
  const batchPanel=own?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Kitchen capital and profit</h2><button class="btn pri sm" type="button" data-a="kcap">Add capital</button></div>
   ${cur?`<div class="kpis">${kpi('Capital put in',ngn(cur.capital))}${kpi(`Sales since ${nice(cur.start).slice(4)}`,ngn(cur.sales))}${kpi(cur.profit>=0?'Profit so far':'Still to recover',ngn(Math.abs(cur.profit)),true)}${kpi('Days running',cur.days)}</div>
   <p style="margin:0 0 12px">${cur.profit>=0?`This batch has made back its capital and earned <b>${ngn(cur.profit)}</b> on top in ${cur.days} day${cur.days===1?'':'s'}.`:`This batch needs <b>${ngn(-cur.profit)}</b> more in sales to get its capital back.`} Average sales ${ngn(cur.sales/Math.max(1,cur.days))} a day.</p>`:'<p class="mut">No capital recorded yet. Tap <b>Enter starting capital</b> for what the kitchen started with, or <b>Add capital</b> for a restock. You can pick an earlier date.</p><button class="btn sm" type="button" data-a="kstart">Enter starting capital</button>'}
-  ${KB.batches.length?`<div class="scroll"><table class="stack"><thead><tr><th>Batch started</th><th class="r">Capital</th><th class="r">Sales in batch</th><th class="r">Profit</th><th class="r">Margin</th><th class="r">Days</th><th>Entries</th></tr></thead><tbody>${KB.batches.slice().reverse().map(b=>`<tr><td data-l="Started" class="nw"><b>${nice(b.start)}</b>${b.current?' <span class="pill p-bk">current</span>':` <span class="mut">to ${nice(b.end)}</span>`}</td><td data-l="Capital" class="r">${ngn(b.capital)}</td><td data-l="Sales" class="r">${ngn(b.sales)}</td><td data-l="Profit" class="r"><b style="color:${b.profit>=0?'var(--ok)':'var(--bad)'}">${ngn(b.profit)}</b></td><td data-l="Margin" class="r">${b.sales?Math.round(b.profit/b.sales*100)+'%':'-'}</td><td data-l="Days" class="r">${b.days}</td><td data-l="Entries">${b.entries.map(k=>`<button class="btn sm" type="button" data-kedit="${esc(k.id)}">${k.opening?'Start · ':''}${ngn(k.amount)} ${k.paid}</button>`).join(' ')||'<span class="mut">old day sheet</span>'}</td></tr>`).join('')}${KB.preSales?`<tr><td class="mut">Before the first capital entry</td><td class="r mut">-</td><td class="r">${ngn(KB.preSales)}</td><td colspan="4"><button class="btn sm pri" type="button" data-a="kstart">Enter starting capital</button> <span class="mut" style="font-size:13px">so these sales count against what you started with</span></td></tr>`:''}</tbody></table></div>`:''}</div>`:'';
+  ${KB.batches.length?`<div class="scroll"><table class="stack"><thead><tr><th>Batch started</th><th class="r">Capital</th><th class="r">Sales in batch</th><th class="r">Profit</th><th class="r">Margin</th><th class="r">Days</th><th>Entries</th></tr></thead><tbody>${KB.batches.slice().reverse().map(b=>`<tr><td data-l="Started" class="nw"><b>${nice(b.start)}</b>${b.current?' <span class="pill p-bk">current</span>':` <span class="mut">to ${nice(b.end)}</span>`}</td><td data-l="Capital" class="r">${ngn(b.capital)}</td><td data-l="Sales" class="r">${ngn(b.sales)}</td><td data-l="Profit" class="r"><b style="color:${b.profit>=0?'var(--ok)':'var(--bad)'}">${ngn(b.profit)}</b></td><td data-l="Margin" class="r">${b.sales?Math.round(b.profit/b.sales*100)+'%':'-'}</td><td data-l="Days" class="r">${b.days}</td><td data-l="Entries">${b.entries.map(k=>`<button class="btn sm" type="button" data-kedit="${esc(k.id)}">${k.opening?'Start · ':''}${ngn(k.amount)} ${k.paid==='loan'?'loan':k.paid}</button>`).join(' ')||'<span class="mut">old day sheet</span>'}</td></tr>`).join('')}${KB.preSales?`<tr><td class="mut">Before the first capital entry</td><td class="r mut">-</td><td class="r">${ngn(KB.preSales)}</td><td colspan="4"><button class="btn sm pri" type="button" data-a="kstart">Enter starting capital</button> <span class="mut" style="font-size:13px">so these sales count against what you started with</span></td></tr>`:''}</tbody></table></div>`:''}</div>`:'';
  return head('Kitchen and meat',nice(WD)+' · kept separate from the bar',own?`<button class="btn pri" data-a="kcap">Add capital</button>`:'')+warn+`<div class="kpis">${kpi('Meat sales today',ngn(m.sales),true)}${own&&cur?kpi('Current batch profit',ngn(cur.profit)):''}${own?kpi('Meat account',ngn(m.aclose)):''}${kpi('Meat stock left',m.close)}</div>
  ${batchPanel}
  <div class="grid2"><div class="panel"><h2>Meat sales and money</h2><table class="rec">${f('sales','Meat sales today (total ₦)')}<tr><td>Less sold on credit (meat debts)</td><td>${ngn(-m.credit)}</td></tr><tr><td>Add meat debts repaid</td><td>${ngn(m.repaid)}</td></tr><tr class="t"><td>Meat money to collect</td><td>${ngn(m.collect)}</td></tr>${f('cash','Of which cash received')}${f('pos','Of which POS')}<tr><td>So meat transfers should be</td><td><b>${ngn(m.trExp)}</b></td></tr></table></div>
  <div class="panel"><h2>Meat stock</h2><table class="rec"><tr><td>Brought forward</td><td>${m.open}</td></tr>${f('inQty','Restocked today (qty)')}${f('soldQty','Sold or used (qty)')}${f('spoilt','Spoilt or given out (qty)')}<tr class="t"><td>Closing (carried)</td><td>${m.close}</td></tr></table></div></div>
- ${own?`<div class="panel"><h2>Meat account (money kept for the kitchen)</h2><table class="rec"><tr><td>Brought forward</td><td>${ngn(m.aopen)}</td></tr><tr><td>Add meat money collected</td><td>${ngn(m.collect)}</td></tr><tr><td>Less kitchen capital paid from bank</td><td>${ngn(-m.spendBank)}</td></tr><tr><td>Less kitchen capital paid in cash</td><td>${ngn(-m.spendCash)}</td></tr><tr class="t"><td>Closing (carried)</td><td>${ngn(m.aclose)}</td></tr></table><p class="mut" style="font-size:13px;margin:8px 0 0">Capital comes from the kitchen capital entries above, so it is counted once in the meat account and once in the bank.</p></div>`:''}`;
+ ${own?`<div class="panel"><h2>Meat account (money kept for the kitchen)</h2><table class="rec"><tr><td>Brought forward</td><td>${ngn(m.aopen)}</td></tr><tr><td>Add meat money collected</td><td>${ngn(m.collect)}</td></tr><tr><td>Less kitchen capital paid from bank</td><td>${ngn(-m.spendBank)}</td></tr><tr><td>Less kitchen capital paid in cash</td><td>${ngn(-m.spendCash)}</td></tr>${m.spendLoan?`<tr><td class="mut">Kitchen capital paid from a loan (not from this account)</td><td class="mut">${ngn(m.spendLoan)}</td></tr>`:''}<tr class="t"><td>Closing (carried)</td><td>${ngn(m.aclose)}</td></tr></table><p class="mut" style="font-size:13px;margin:8px 0 0">Capital comes from the kitchen capital entries above, so it is counted once in the meat account and once in the bank.</p></div>`:''}`;
 };
 VIEWS.debts=()=>{
  const sides=ME.role==='owner'?['BAR','MEAT','ROOMS']:ME.role==='bar'?['BAR','MEAT']:['ROOMS'];if(!sides.includes(SUB.debts))SUB.debts=sides[0];
@@ -990,9 +1017,62 @@ VIEWS.debts=()=>{
  <div class="kpis">${kpi('Total owed',ngn(sum(bal,d=>Math.max(0,d.bal))),true)}${kpi('People owing',bal.filter(d=>d.bal>0).length)}${kpi('New today',ngn(sum(today.filter(x=>x.type==='new'),x=>x.amount)))}${kpi('Repaid today',ngn(sum(today.filter(x=>x.type==='paid'),x=>x.amount)))}</div>
  <div class="panel scroll">${bal.length?`<table class="stack"><thead><tr><th>Name</th><th class="r">Balance</th><th>Last activity</th><th></th></tr></thead><tbody>${bal.map(d=>`<tr class="click" data-dhist="${esc(d.name)}"><td data-l="Name"><b>${esc(d.name)}</b></td><td data-l="Balance" class="r">${d.bal>0?`<span class="pill p-rd">${ngn(d.bal)}</span>`:'<span class="pill p-wk">Cleared</span>'}</td><td data-l="Last">${nice(d.last)}</td><td class="r">${d.bal>0?(d.booking?`<button class="btn sm" data-bk="${esc(d.booking)}">Pay on booking</button>`:`<button class="btn sm" data-dpay="${esc(d.name)}|${d.bal}">Paid</button>`):''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nobody owes on this side.</div>'}</div>`;
 };
+/* ================= loans ================= */
+function loanForm(l){
+ const isNew=!l;l=l||{date:WD,lender:'',amount:'',repay:'',area:'KITCHEN',into:'LOAN',due:'',note:''};
+ const used=!isNew&&(()=>{const t=loanStat(l);return t.pays.length||t.exps.length||t.caps.length})();
+ dialog(isNew?'Record money borrowed':'Edit loan',`<p class="mut" style="margin-top:0">Money the business borrowed. It is owed back, so it is never counted as sales or profit.</p>
+ <div class="f2">${txt('ln','Lender (who we borrowed from)',l.lender)}${dt('ld','Date received',l.date)}${num('la','Amount borrowed',l.amount)}${num('lr','Total to pay back (leave empty if the same)',N(l.repay)&&N(l.repay)!==N(l.amount)?l.repay:'')}${sel('lf','Borrowed for',LOAN_FOR,l.area)}${sel('li','Where the money went',LOAN_INTO,l.into)}${dt('ldue','Pay back by (optional)',l.due)}</div>${txt('lnote','Note (optional)',l.note)}
+ <p class="mut" style="font-size:13px;margin:8px 0 0">"Loan account" keeps the money apart: you then pick "Loan money" as Paid by on an expense or kitchen capital. Choose a bank if the money went straight into it.</p>`,
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{if(used)return derr('This loan has repayments or spending on it. Delete those first.');api.remove('loans',l.id,'Deleted loan from '+l.lender);SUB.loan=null;toast('Loan deleted');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
+  if(!v('ln'))return derr('Type who the money was borrowed from.');if(!v('ld'))return derr('Pick the date.');if(N(v('la'))<=0)return derr('Type the amount borrowed.');
+  if(v('lr')!==''&&N(v('lr'))<N(v('la')))return derr('Total to pay back cannot be less than the amount borrowed.');
+  if(v('ld')<S.settings.start)return derr('The date is before your records start ('+nice(S.settings.start)+').');
+  const rec={lender:v('ln'),date:v('ld'),amount:N(v('la')),repay:v('lr')===''?N(v('la')):N(v('lr')),area:v('lf'),into:v('li'),due:v('ldue'),note:v('lnote')};
+  if(!isNew&&l.into==='LOAN'&&rec.into!=='LOAN'&&used)return derr('Money has been spent from this loan account. Keep it as Loan account.');
+  if(isNew){const id=uid('LN');api.add('loans',{id,by:ME.id,...rec},'Loan from '+rec.lender+' '+ngn(rec.amount));SUB.loan=id}else api.update('loans',l.id,rec,'Edited loan from '+rec.lender);toast('Loan saved');render()}}]);
+}
+function repayForm(l,p){
+ const isNew=!p,t=loanStat(l);p=p||{date:WD,amount:'',from:'BAR|bank',note:''};
+ const from=PAY_FROM.filter(([k])=>k!=='LOAN'||l.into==='LOAN');
+ dialog(isNew?'Pay back · '+l.lender:'Edit repayment',`<p class="mut" style="margin-top:0">Still owed: <b>${ngn(t.owed+(isNew?0:N(p.amount)))}</b> of ${ngn(t.toRepay)}.</p><div class="f2">${dt('pd','Date paid',p.date)}${num('pa','Amount paid back',p.amount)}${sel('pf','Paid from',from,p.from)}</div>${txt('pn','Note (optional)',p.note)}
+ <p class="mut" style="font-size:13px;margin:8px 0 0">Paying from a bank or cash takes it off that account on Close the Day. "Owner, outside the business" records it without touching any account.</p>`,
+ [...(isNew?[]:[{label:'Delete',cls:'dan',fn:()=>{api.remove('loanPays',p.id,'Deleted loan repayment');toast('Repayment deleted');render()}}]),{label:'Cancel'},{label:'Save',cls:'pri',fn:()=>{
+  const a=N(v('pa')),max=t.owed+(isNew?0:N(p.amount));if(!v('pd'))return derr('Pick the date.');if(a<=0)return derr('Type the amount.');if(a>max)return derr('That is more than the '+ngn(max)+' still owed.');
+  if(v('pd')<l.date)return derr('A repayment cannot be before the loan date ('+nice(l.date)+').');
+  if(v('pf')==='LOAN'){const left=t.unspent+(!isNew&&p.from==='LOAN'?N(p.amount):0);if(a>left)return derr('Only '+ngn(left)+' of loan money is left.')}
+  const rec={date:v('pd'),amount:a,from:v('pf'),note:v('pn'),loan:l.id};isNew?api.add('loanPays',{id:uid('LP'),by:ME.id,...rec},'Paid back '+ngn(a)+' to '+l.lender):api.update('loanPays',p.id,rec,'Edited repayment to '+l.lender);toast('Repayment saved');render()}}]);
+}
+VIEWS.loans=()=>{
+ const T=loansOn('9999'),fil=SUB.lfil||'open',areaName=Object.fromEntries(LOAN_FOR),fromName=Object.fromEntries(PAY_FROM);
+ const list=T.list.filter(x=>fil==='all'||(fil==='open'?!x.done:x.done)).sort((a,b)=>(a.l.date<b.l.date?1:-1));
+ const sel1=SUB.loan&&S.loans.find(l=>l.id===SUB.loan);
+ const bar=(pct,ov)=>`<div style="height:8px;border-radius:4px;background:var(--ho-surface-muted);overflow:hidden;min-width:90px"><i style="display:block;height:100%;width:${pct}%;background:${ov?'var(--bad)':pct>=100?'var(--ok)':'var(--ho-bronze)'}"></i></div>`;
+ const byArea=LOAN_FOR.map(([k,n])=>{const a=loansOn('9999',k);return a.list.length?`<tr><td>${n}</td><td class="r">${ngn(a.borrowed)}</td><td class="r">${ngn(a.repaid)}</td><td class="r"><b>${ngn(a.owed)}</b></td></tr>`:''}).join('');
+ let det='';
+ if(sel1){const t=loanStat(sel1);
+  const ev=[[sel1.date,'Borrowed from '+esc(sel1.lender)+(sel1.into==='LOAN'?' into the loan account':' into the '+(sel1.into==='BAR'?'bar and kitchen':'rooms')+' bank'),N(sel1.amount),0,'',''],
+   ...t.exps.map(x=>[x.date,'Expense: '+esc(x.details||x.category)+' <span class="mut">('+esc(x.category)+', '+(x.account==='BAR'?'Bar':'Rooms')+')</span>',0,N(x.amount),'',`data-lexp="${esc(x.id)}"`]),
+   ...t.caps.map(k=>[k.date,'Kitchen capital'+(k.note?': '+esc(k.note):''),0,N(k.amount),'',`data-kedit="${esc(k.id)}"`]),
+   ...t.pays.filter(p=>p.from==='LOAN').map(p=>[p.date,'Paid back from loan money',0,N(p.amount),'',`data-lpay="${esc(p.id)}"`])].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+  let run=0;const evRows=sel1.into==='LOAN'?ev.map(e=>{run+=e[2]-e[3];return`<tr><td class="nw">${nice(e[0])}</td><td>${e[1]}</td><td class="r">${e[2]?ngn(e[2]):''}</td><td class="r">${e[3]?ngn(e[3]):''}</td><td class="r"><b>${ngn(run)}</b></td><td class="r">${e[5]?`<button class="btn sm" type="button" ${e[5]}>Edit</button>`:''}</td></tr>`}).join(''):'';
+  let owe=t.toRepay;const payRows=t.pays.map(p=>{owe-=N(p.amount);return`<tr><td class="nw">${nice(p.date)}</td><td>${esc(fromName[p.from]||p.from)}${p.note?' <span class="mut">· '+esc(p.note)+'</span>':''}</td><td class="r">${ngn(p.amount)}</td><td class="r"><b>${ngn(Math.max(0,owe))}</b></td><td class="r"><button class="btn sm" type="button" data-lpay="${esc(p.id)}">Edit</button></td></tr>`}).join('');
+  det=`<div class="panel" id="loandet"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${esc(sel1.lender)} · ${nice(sel1.date)} ${t.done?'<span class="pill p-wk">paid off</span>':t.overdue?'<span class="pill p-rd">overdue</span>':''}</h2><div class="row"><button class="btn sm" type="button" data-loan="edit|${esc(sel1.id)}">Edit loan</button>${t.owed>0?`<button class="btn sm pri" type="button" data-loan="pay|${esc(sel1.id)}">Pay back</button>`:''}</div></div>
+  <div class="kpis">${kpi('Borrowed',ngn(t.borrowed))}${kpi('Total to pay back',ngn(t.toRepay))}${kpi('Paid back',ngn(t.repaid))}${kpi('Still owed',ngn(t.owed),true)}${sel1.into==='LOAN'?kpi('Loan money left',ngn(t.unspent)):''}</div>
+  <p style="margin:0 0 12px">${areaName[sel1.area]||''}${t.extra>0?` · <b>${ngn(t.extra)}</b> extra agreed on top (interest)`:''}${sel1.due?` · pay back by <b>${nice(sel1.due)}</b>`:''}${sel1.note?' · '+esc(sel1.note):''}</p>
+  ${bar(t.pct,t.overdue)}<p class="mut" style="font-size:13px;margin:6px 0 14px">${Math.round(t.pct)}% paid back</p>
+  <div class="grid2"><div>${sel1.into==='LOAN'?`<h3 style="font-size:15px;margin:0 0 6px">Loan account: money in and spent</h3><div class="row" style="margin-bottom:8px"><button class="btn sm" type="button" data-loan="exp|${esc(sel1.id)}">Expense from this loan</button><button class="btn sm" type="button" data-loan="cap|${esc(sel1.id)}">Kitchen capital from this loan</button></div><div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th class="r">In</th><th class="r">Spent</th><th class="r">Left</th><th></th></tr></thead><tbody>${evRows}</tbody></table></div>`:`<h3 style="font-size:15px;margin:0 0 6px">Where the money went</h3><p class="mut">Paid straight into the ${sel1.into==='BAR'?'bar and kitchen':'rooms'} bank on ${nice(sel1.date)}. It shows on Close the Day as "Loan money paid into this bank", and spending comes out of that bank as normal.</p>`}</div>
+  <div><h3 style="font-size:15px;margin:0 0 6px">Repayments</h3>${payRows?`<div class="scroll"><table><thead><tr><th>Date</th><th>Paid from</th><th class="r">Paid</th><th class="r">Still owed</th><th></th></tr></thead><tbody>${payRows}</tbody></table></div>`:'<p class="mut">Nothing paid back yet.</p>'}</div></div></div>`}
+ return head('Loans','Money the business borrowed, where it went, and what is paid back',`<button class="btn pri" data-a="loannew">Record money borrowed</button>`)+
+ (T.list.length?`<div class="kpis">${kpi('Borrowed',ngn(T.borrowed))}${kpi('Paid back',ngn(T.repaid))}${kpi('Still owed',ngn(T.owed),true)}${kpi('Loan money not yet spent',ngn(T.unspent))}${T.extra?kpi('Extra agreed (interest)',ngn(T.extra)):''}</div>
+ <div><div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Every loan</h2><div class="seg">${[['open','Still owed'],['done','Paid off'],['all','All']].map(([k,n])=>`<button class="${fil===k?'on':''}" data-seg="lfil|${k}">${n}</button>`).join('')}</div></div>
+ ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Lender</th><th>For</th><th class="r">Borrowed</th><th class="r">Paid back</th><th class="r">Still owed</th><th>Progress</th><th></th></tr></thead><tbody>${list.map(x=>`<tr ${SUB.loan===x.l.id?'style="background:var(--ho-surface-muted)"':''}><td data-l="Lender"><b>${esc(x.l.lender)}</b><div class="mut" style="font-size:12px">${nice(x.l.date)}${x.l.due?' · due '+nice(x.l.due):''}${x.overdue?' · <b style="color:var(--bad)">overdue</b>':''}</div></td><td data-l="For">${areaName[x.l.area]||''}</td><td data-l="Borrowed" class="r">${ngn(x.borrowed)}</td><td data-l="Paid back" class="r">${ngn(x.repaid)}</td><td data-l="Still owed" class="r"><b>${ngn(x.owed)}</b></td><td data-l="Progress">${bar(x.pct,x.overdue)}</td><td class="r nw">${x.owed>0?`<button class="btn sm pri" type="button" data-loan="pay|${esc(x.l.id)}">Pay back</button> `:''}<button class="btn sm" type="button" data-loan="view|${esc(x.l.id)}">Details</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">None here.</p>'}</div>
+ <div class="panel"><h2>Owed by part of the business</h2><table><thead><tr><th>For</th><th class="r">Borrowed</th><th class="r">Paid back</th><th class="r">Still owed</th></tr></thead><tbody>${byArea}<tr style="background:var(--ho-surface-muted)"><td><b>Total</b></td><td class="r"><b>${ngn(T.borrowed)}</b></td><td class="r"><b>${ngn(T.repaid)}</b></td><td class="r"><b>${ngn(T.owed)}</b></td></tr></tbody></table><p class="mut" style="font-size:13px;margin:10px 0 0">Loans are not sales and repayments are not expenses, so neither changes profit. Business value on Analysis takes off what is still owed.</p></div></div>`
+ :`<div class="panel"><p style="margin-top:0">No loans recorded yet.</p><p class="mut">Record money the business borrowed: who lent it, the date, how much, and what it was for. Spend it as "Loan money" on expenses or kitchen capital, and record each repayment so you always know what is still owed.</p><button class="btn pri" type="button" data-a="loannew">Record money borrowed</button></div>`)+det;
+};
 VIEWS.expenses=()=>{
  const xs=S.expenses.filter(x=>x.date===WD&&myAccts().includes(x.account)&&seeExp(x));
- return head('Expenses',nice(WD),`<button class="btn pri" data-a="exp">Add expense</button>`)+`<div class="panel scroll">${xs.length?`<table class="stack"><thead><tr><th>Account</th><th>Category</th><th>What</th><th>Paid by</th><th class="r">Amount</th></tr></thead><tbody>${xs.map(x=>`<tr class="click" data-exp="${esc(x.id)}"><td data-l="Account">${x.account==='BAR'?'Bar':'Rooms'}</td><td data-l="Category">${esc(x.category)}</td><td data-l="What">${esc(x.details)}</td><td data-l="Paid by">${x.paid==='bank'?'Bank':'Cash'}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td></tr>`).join('')}<tr><td colspan="4"><b>Total</b></td><td class="r"><b>${ngn(sum(xs,x=>x.amount))}</b></td></tr></tbody></table>`:'<div class="empty">No expenses on this date.</div>'}</div>`;
+ return head('Expenses',nice(WD),`<button class="btn pri" data-a="exp">Add expense</button>`)+`<div class="panel scroll">${xs.length?`<table class="stack"><thead><tr><th>Account</th><th>Category</th><th>What</th><th>Paid by</th><th class="r">Amount</th></tr></thead><tbody>${xs.map(x=>`<tr class="click" data-exp="${esc(x.id)}"><td data-l="Account">${x.account==='BAR'?'Bar':'Rooms'}</td><td data-l="Category">${esc(x.category)}</td><td data-l="What">${esc(x.details)}</td><td data-l="Paid by">${payLabel(x)}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td></tr>`).join('')}<tr><td colspan="4"><b>Total</b></td><td class="r"><b>${ngn(sum(xs,x=>x.amount))}</b></td></tr></tbody></table>`:'<div class="empty">No expenses on this date.</div>'}</div>`;
 };
 VIEWS.close=()=>myAccts().map(a=>{
  const x=acct(a,WD),c=x.c,[bc,bl]=status(x.var,S.settings.tol),[cc,cl]=status(x.cvar,S.settings.tol),ed=(k,l,val)=>`<tr><td><label for="c-${a}-${k}">${l}</label></td><td><input id="c-${a}-${k}" data-close="${a}|${k}" type="number" step="any" value="${esc(val??'')}"></td></tr>`;
@@ -1004,7 +1084,7 @@ VIEWS.close=()=>myAccts().map(a=>{
 
 /* takings: what each area made and spent, split by cash / transfer / POS. No bank balances. */
 function takingsDay(a,d){
- const ex=S.expenses.filter(x=>x.date===d&&x.account===a&&seeExp(x)),expCash=sum(ex.filter(x=>x.paid!=='bank'),x=>x.amount),expBank=sum(ex.filter(x=>x.paid==='bank'),x=>x.amount);
+ const ex=S.expenses.filter(x=>x.date===d&&x.account===a&&seeExp(x)),expCash=sum(ex.filter(isCashPay),x=>x.amount),expBank=sum(ex.filter(x=>x.paid==='bank'),x=>x.amount);
  if(a==='ROOMS'){const r=roomsDay(d),c=S.close['ROOMS|'+d]||{};
   const walkSales=sum(r.walks,w=>w.rate),restSales=r.restInc;
   /* nights booked in advance and stayed tonight: shown, but not counted as today's earnings */
@@ -1232,15 +1312,15 @@ function anaExpenses(m,mEnd){
  const mx=Math.max(1,...groups.map(g=>g.t)),days=[];for(let x=m+'-01';month(x)===m&&x<=mEnd;x=add(x,1))if(x>=S.settings.start)days.push(x);
  const ch=(a,b)=>b?`<span style="color:${a<=b?'var(--ok)':'var(--bad)'};font-weight:700">${a>b?'▲':'▼'} ${Math.abs(Math.round((a-b)/b*100))}%</span>`:'';
  return `<div class="row" style="margin-bottom:12px"><div class="seg">${[['all','Whole business'],['ROOMS','Rooms'],['BAR','Bar and kitchen']].map(([v2,l])=>`<button class="${acc===v2?'on':''}" data-seg="eacc|${v2}">${l}</button>`).join('')}</div><span class="mut" style="font-size:13px">Expenses only. Kitchen capital is shown apart, and none of this is taken off sales or gross profit.</span></div>
- <div class="kpis">${kpi('Spent this month',ngn(tot),true)}${kpi('vs '+mname(pm).split(' ')[0],ptot?`${ngn(ptot)}`:'-')}${kpi('Running costs',ngn(tot-assets))}${kpi('Furniture and equipment',ngn(assets))}${kpi('Paid by bank',ngn(sum(X.filter(x=>x.paid==='bank'),x=>x.amount)))}${kpi('Paid in cash',ngn(sum(X.filter(x=>x.paid!=='bank'),x=>x.amount)))}</div>${K.length?`<p class="mut" style="margin:-4px 0 14px;font-size:13px">Kitchen capital this month: <b>${ngn(sum(K,k=>k.amount))}</b>. Not counted above; see Kitchen and meat for its profit.</p>`:''}
+ <div class="kpis">${kpi('Spent this month',ngn(tot),true)}${kpi('vs '+mname(pm).split(' ')[0],ptot?`${ngn(ptot)}`:'-')}${kpi('Running costs',ngn(tot-assets))}${kpi('Furniture and equipment',ngn(assets))}${kpi('Paid by bank',ngn(sum(X.filter(x=>x.paid==='bank'),x=>x.amount)))}${kpi('Paid in cash',ngn(sum(X.filter(isCashPay),x=>x.amount)))}${sum(X.filter(x=>x.paid==='loan'),x=>x.amount)?kpi('Paid from loans',ngn(sum(X.filter(x=>x.paid==='loan'),x=>x.amount))):''}</div>${K.length?`<p class="mut" style="margin:-4px 0 14px;font-size:13px">Kitchen capital this month: <b>${ngn(sum(K,k=>k.amount))}</b>. Not counted above; see Kitchen and meat for its profit.</p>`:''}
  <div class="grid2"><div class="panel"><h2>What the money went on · ${mname(m)}</h2>${groups.length?groups.map(g=>`<div style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><b style="color:var(--ho-navy)">${esc(g.g)}</b><span class="num"><b>${ngn(g.t)}</b> ${ch(g.t,g.p)}</span></div><div class="bars" style="margin-top:4px"><div class="b" style="grid-template-columns:minmax(0,1fr)"><span class="t"><i style="width:${g.t/mx*100}%;background:${g.g===ASSET_GROUP?'var(--ho-bronze)':'var(--ho-navy)'}"></i></span></div></div>${g.cats.map(c=>`<div class="row" style="justify-content:space-between;font-size:14px;padding:3px 0 3px 12px;border-bottom:1px solid var(--ho-surface-muted)"><span>${esc(c[0])} <span class="mut">· ${c[2]} item${c[2]===1?'':'s'}</span></span><span class="num">${ngn(c[1])}</span></div>`).join('')}</div>`).join(''):'<p class="mut">No expenses this month.</p>'}</div>
  <div><div class="panel"><h2>Spend by day</h2>${lineChart(days,[{name:'Expenses',unit:'ngn',color:CCOL[0],vals:days.map(d=>sum(X.filter(x=>x.date===d),x=>x.amount))}],{h:220})}</div>
- <div class="panel"><h2>Biggest spends</h2><table>${X.slice().sort((a,b)=>b.amount-a.amount).slice(0,10).map(x=>`<tr><td class="nw">${nice(x.date)}</td><td>${esc(x.details||x.category)}<div class="mut" style="font-size:12px">${esc(x.category)} · ${x.account==='BAR'?'Bar':'Rooms'} · ${x.paid==='bank'?'Bank':'Cash'}</div></td><td class="r"><b>${ngn(x.amount)}</b></td></tr>`).join('')||'<tr><td class="mut">None</td></tr>'}</table></div></div></div>
- <div class="panel scroll"><h2>Every expense · ${mname(m)}</h2><table class="stack"><thead><tr><th>Date</th><th>Group</th><th>Category</th><th>What</th><th>Account</th><th>Paid by</th><th class="r">Amount</th></tr></thead><tbody>${X.slice().sort((a,b)=>a.date<b.date?-1:1).map(x=>`<tr><td data-l="Date" class="nw">${nice(x.date)}</td><td data-l="Group">${esc(catGroup(x.category))}</td><td data-l="Category">${esc(x.category)}</td><td data-l="What">${esc(x.details||'')}</td><td data-l="Account">${x.account==='BAR'?'Bar':'Rooms'}</td><td data-l="Paid by">${x.paid==='bank'?'Bank':'Cash'}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td></tr>`).join('')}<tr style="background:var(--ho-surface-muted)"><td colspan="6"><b>Total</b></td><td class="r"><b>${ngn(tot)}</b></td></tr></tbody></table></div>`;
+ <div class="panel"><h2>Biggest spends</h2><table>${X.slice().sort((a,b)=>b.amount-a.amount).slice(0,10).map(x=>`<tr><td class="nw">${nice(x.date)}</td><td>${esc(x.details||x.category)}<div class="mut" style="font-size:12px">${esc(x.category)} · ${x.account==='BAR'?'Bar':'Rooms'} · ${payLabel(x)}</div></td><td class="r"><b>${ngn(x.amount)}</b></td></tr>`).join('')||'<tr><td class="mut">None</td></tr>'}</table></div></div></div>
+ <div class="panel scroll"><h2>Every expense · ${mname(m)}</h2><table class="stack"><thead><tr><th>Date</th><th>Group</th><th>Category</th><th>What</th><th>Account</th><th>Paid by</th><th class="r">Amount</th></tr></thead><tbody>${X.slice().sort((a,b)=>a.date<b.date?-1:1).map(x=>`<tr><td data-l="Date" class="nw">${nice(x.date)}</td><td data-l="Group">${esc(catGroup(x.category))}</td><td data-l="Category">${esc(x.category)}</td><td data-l="What">${esc(x.details||'')}</td><td data-l="Account">${x.account==='BAR'?'Bar':'Rooms'}</td><td data-l="Paid by">${payLabel(x)}</td><td data-l="Amount" class="r">${ngn(x.amount)}</td></tr>`).join('')}<tr style="background:var(--ho-surface-muted)"><td colspan="6"><b>Total</b></td><td class="r"><b>${ngn(tot)}</b></td></tr></tbody></table></div>`;
 }
 function anaValue(){
  const days=rangeDays(),P=days.map(positionOn),now=positionOn(WD),r7=recDaysUpTo(WD,8),wk=r7[7]?positionOn(r7[7]):null,ms=positionOn(days[0]);
- const RV=roomsValueOn(WD);
+ const RV=roomsValueOn(WD),LN=loansOn(WD);
  const delta=(a,b)=>b==null?'':`<span style="color:${a>=b?'var(--ok)':'var(--bad)'};font-weight:700">${a>=b?'▲':'▼'} ${ngn(Math.abs(a-b))}</span>`;
  return `<div class="row" style="margin-bottom:12px">${rangeSel()}</div>
  <div class="kpis">${kpi('Bar business value',ngn(now.total),true)}${kpi('Bar money (meat taken out)',ngn(now.money))}${kpi('Stock (sell value)',ngn(now.stock))}${kpi('Debts owed to bar',ngn(now.debt))}${kpi('Meat value',ngn(now.meatValue))}</div>
@@ -1257,7 +1337,8 @@ function anaValue(){
  </div><div>
   <div class="panel"><h2>Bar business value over time</h2>${lineChart(days,[{name:'Bar business value',unit:'ngn',color:CCOL[0],vals:P.map(p=>p.total)},{name:'Stock (sell)',unit:'ngn',color:CCOL[1],vals:P.map(p=>p.stock)},{name:'Bar money',unit:'ngn',color:CCOL[2],vals:P.map(p=>p.money)},{name:'Meat account',unit:'ngn',color:CCOL[3],vals:P.map(p=>p.meat)},{name:'Debts owed',unit:'ngn',color:CCOL[5],vals:P.map(p=>p.debt)}])}</div>
   <div class="panel"><h2>Rooms account · ${nice(WD)}</h2><table class="rec"><tr><td>Bank (rooms account)</td><td>${ngn(RV.bank)}</td></tr><tr><td>Cash in hand</td><td>${ngn(RV.cash)}</td></tr><tr><td>Room debts owed</td><td>${ngn(RV.debt)}</td></tr><tr class="t"><td>Rooms value</td><td>${ngn(RV.total)}</td></tr></table></div>
-  <div class="panel" style="background:var(--ho-navy);color:#fff;border-color:var(--ho-navy)"><div style="font-size:13px;color:#C8D2DC;font-weight:700">WHOLE BUSINESS (bar + meat + rooms)</div><div style="font-size:30px;font-weight:800;margin-top:4px">${ngn(now.total+now.meatValue+RV.total)}</div></div>
+  ${LN.list.length?`<div class="panel"><h2>Loans · ${nice(WD)}</h2><table class="rec"><tr><td>Unspent loan money (loan account)</td><td>${ngn(LN.unspent)}</td></tr><tr><td>Less still owed to lenders</td><td>${ngn(-LN.owed)}</td></tr><tr class="t"><td>Loans, net</td><td>${ngn(LN.unspent-LN.owed)}</td></tr></table><p class="mut" style="font-size:13px;margin:8px 0 0">Borrowed ${ngn(LN.borrowed)}, paid back ${ngn(LN.repaid)}. See Loans for each lender.</p></div>`:''}
+  <div class="panel" style="background:var(--ho-navy);color:#fff;border-color:var(--ho-navy)"><div style="font-size:13px;color:#C8D2DC;font-weight:700">WHOLE BUSINESS (bar + meat + rooms${LN.list.length?', less loans owed':''})</div><div style="font-size:30px;font-weight:800;margin-top:4px">${ngn(now.total+now.meatValue+RV.total+LN.unspent-LN.owed)}</div>${LN.list.length?`<div style="font-size:13px;color:#C8D2DC;margin-top:4px">${ngn(now.total+now.meatValue+RV.total)} before loans</div>`:''}</div>
  </div></div>`;
 }
 function anaTrends(){
@@ -1364,7 +1445,7 @@ const V=$('#view');
 V.addEventListener('click',e=>{try{onClick(e)}catch(er){toast(er.message)}});
 function onClick(e){
  const ad=e.target.closest('[data-adet]');if(ad){auditDetail(AUDIT_SHOWN[+ad.dataset.adet]);return}
- const t=e.target.closest('[data-kedit],[data-kfix],[data-atab],[data-amet],[data-delprod],[data-seg],[data-rday],[data-goday],[data-price],[data-dhist],[data-adj],[data-a],[data-room],[data-bk],[data-sub],[data-cal],[data-rest],[data-exp],[data-dbt],[data-dpay],[data-dside]');if(!t)return;
+ const t=e.target.closest('[data-loan],[data-lpay],[data-lexp],[data-kedit],[data-kfix],[data-atab],[data-amet],[data-delprod],[data-seg],[data-rday],[data-goday],[data-price],[data-dhist],[data-adj],[data-a],[data-room],[data-bk],[data-sub],[data-cal],[data-rest],[data-exp],[data-dbt],[data-dpay],[data-dside]');if(!t)return;
  if(t.dataset.adj){const pid=t.dataset.adj,row=barStock(WD)[WD][pid],cur=barLine(WD,pid),adj=N(cur.adj)+(N(cur.count)-row.close);api.day('bar',WD,{lines:{...((S.bar[WD]||{}).lines||{}),[pid]:{...cur,adj}}},'Accepted stock count (adjustment '+adj+')');toast('Count accepted. Adjustment of '+adj+' logged.');render();return}
  if(t.dataset.sub){e.preventDefault();SUB.rooms=t.dataset.sub;render();return}
  if(t.dataset.dside){e.preventDefault();SUB.debts=t.dataset.dside;render();return}
@@ -1377,6 +1458,13 @@ function onClick(e){
  if(t.dataset.seg){const [k2,v2]=t.dataset.seg.split('|');SUB[k2]=v2;render();return}
  if(t.dataset.rday){SUB.rday=SUB.rday===t.dataset.rday?null:t.dataset.rday;render();return}
  if(t.dataset.goday){WD=t.dataset.goday;$('#wdate').value=WD;if(t.dataset.gotab)render();else location.hash='today';render();return}
+ if(t.dataset.loan){const [act,id]=t.dataset.loan.split('|'),l=S.loans.find(z=>z.id===id);if(!l)return;
+  if(act==='view'){SUB.loan=SUB.loan===id?null:id;render();setTimeout(()=>{const el=$('#loandet');el&&el.scrollIntoView({behavior:'smooth',block:'start'})},50);return}
+  if(act==='edit'){loanForm(l);return}if(act==='pay'){repayForm(l);return}
+  if(act==='exp'){expenseForm(l.area==='ROOMS'?'ROOMS':'BAR',null,{paid:'loan',loan:l.id,account:l.area==='ROOMS'?'ROOMS':'BAR'});return}
+  if(act==='cap'){capForm(null,false,{paid:'loan',loan:l.id,note:'Bought with loan from '+l.lender});return}return}
+ if(t.dataset.lpay){const p=S.loanPays.find(z=>z.id===t.dataset.lpay);if(p)repayForm(S.loans.find(l=>l.id===p.loan),p);return}
+ if(t.dataset.lexp){const x=S.expenses.find(z=>z.id===t.dataset.lexp);if(x)expenseForm(x.account,x);return}
  if(t.dataset.kedit){capForm(S.kcap.find(k=>k.id===t.dataset.kedit));return}
  if(t.dataset.kfix){const [act,id]=t.dataset.kfix.split('|'),x=S.expenses.find(y=>y.id===id);if(!x)return;
   if(act==='del')dialog('Delete this expense?',`<p>${esc(x.details||x.category)} · ${ngn(x.amount)} on ${nice(x.date)}. Do this if the same money is already in kitchen capital. It stays in the audit trail.</p>`,[{label:'Cancel'},{label:'Delete expense',cls:'pri dan',fn:()=>{api.remove('expenses',x.id,'Deleted duplicate kitchen expense');toast('Expense deleted');render()}}]);
@@ -1393,6 +1481,7 @@ function onClick(e){
  if(a==='exp')expenseForm(myAccts()[0]);
  if(a==='print'){window.print();return}
  if(a==='kcap'){capForm();return}
+ if(a==='loannew'){loanForm();return}
  if(a==='kstart'){capForm(null,true);return}
  if(a==='loadhist'){startDialog(Object.keys(XL.bar).sort()[0]>'2026-10-19'?add(Object.keys(XL.bar).sort()[0],1):'2026-10-20');return}
  if(a==='csv'){navigator.clipboard?.writeText(SUB.csv).then(()=>toast('Daily figures copied. Paste into Excel.'),()=>dialog('Daily figures',`<textarea rows="12">${esc(SUB.csv)}</textarea>`,[{label:'Close'}]))}
@@ -1439,17 +1528,17 @@ const TOK={get(){try{return localStorage.getItem('hotelops_token')||''}catch(e){
 async function call(path,opt={}){const r=await fetch('/api/'+path,{...opt,headers:{'content-type':'application/json',...(TOK.get()?{authorization:'Bearer '+TOK.get()}:{}),...(opt.headers||{})}});let j={};try{j=await r.json()}catch(e){}if(r.status===401&&path!=='login'){TOK.set('');ME=null;showLogin();throw new Error('Please sign in again.')}if(!r.ok)throw new Error(j.error||('Server error '+r.status));return j}
 const META_KEYS=['settings','accounts','meatOpen','cats','catDefs','xlDone','kcapMigrated'];
 function flatten(X){
- const T={Meta:META_KEYS.filter(k=>X[k]!==undefined).map(k=>({id:k,value:X[k]})),Users:X.users.map(u=>{const o={...u};if(!o.pin)delete o.pin;return o}),Rooms:X.rooms,Products:X.products,Bookings:X.bookings,Blocks:X.blocks,Walkins:X.walkins,ShortRests:X.rests,Payments:X.payments,Debts:X.debts,Expenses:X.expenses,Receipts:X.receipts||[],KitchenCapital:X.kcap||[],BarDays:[],BarLines:[],MeatDays:[],DayClose:[]};
+ const T={Meta:META_KEYS.filter(k=>X[k]!==undefined).map(k=>({id:k,value:X[k]})),Users:X.users.map(u=>{const o={...u};if(!o.pin)delete o.pin;return o}),Rooms:X.rooms,Products:X.products,Bookings:X.bookings,Blocks:X.blocks,Walkins:X.walkins,ShortRests:X.rests,Payments:X.payments,Debts:X.debts,Expenses:X.expenses,Receipts:X.receipts||[],KitchenCapital:X.kcap||[],Loans:X.loans||[],LoanPayments:X.loanPays||[],BarDays:[],BarLines:[],MeatDays:[],DayClose:[]};
  Object.entries(X.bar).forEach(([d,b])=>{const{lines,...rest}=b;T.BarDays.push({id:d,date:d,...rest});Object.entries(lines||{}).forEach(([pid,l])=>T.BarLines.push({id:d+'|'+pid,date:d,product:pid,...l}))});
  Object.entries(X.meat).forEach(([d,m])=>T.MeatDays.push({id:d,date:d,...m}));
  Object.entries(X.close).forEach(([k,c])=>{const[a,d]=k.split('|');T.DayClose.push({id:k,account:a,date:d,...c})});
  return T;
 }
 function unflatten(T){
- const X={...seed(),users:[],bookings:[],blocks:[],walkins:[],rests:[],payments:[],debts:[],expenses:[],receipts:[],kcap:[],bar:{},meat:{},close:{},audit:[]};
+ const X={...seed(),users:[],bookings:[],blocks:[],walkins:[],rests:[],payments:[],debts:[],expenses:[],receipts:[],kcap:[],loans:[],loanPays:[],bar:{},meat:{},close:{},audit:[]};
  (T.Meta||[]).forEach(m=>{X[m.id]=m.value});
  X.users=T.Users||[];if(T.Rooms&&T.Rooms.length)X.rooms=T.Rooms;if(T.Products&&T.Products.length)X.products=T.Products;
- X.bookings=T.Bookings||[];X.blocks=T.Blocks||[];X.walkins=T.Walkins||[];X.rests=T.ShortRests||[];X.payments=T.Payments||[];X.debts=T.Debts||[];X.expenses=T.Expenses||[];X.receipts=T.Receipts||[];X.kcap=T.KitchenCapital||[];
+ X.bookings=T.Bookings||[];X.blocks=T.Blocks||[];X.walkins=T.Walkins||[];X.rests=T.ShortRests||[];X.payments=T.Payments||[];X.debts=T.Debts||[];X.expenses=T.Expenses||[];X.receipts=T.Receipts||[];X.kcap=T.KitchenCapital||[];X.loans=T.Loans||[];X.loanPays=T.LoanPayments||[];
  const strip=(o,ks)=>{const r={...o};ks.forEach(k=>delete r[k]);return r};
  (T.BarDays||[]).forEach(b=>{X.bar[b.id]={...strip(b,['id','date']),lines:{}}});
  (T.BarLines||[]).forEach(l=>{const d=l.date;X.bar[d]=X.bar[d]||{lines:{}};X.bar[d].lines[l.product]=strip(l,['id','date','product'])});
@@ -1516,7 +1605,7 @@ function showSetup(){hideSplash();
    toast('Database ready. Sign in.');setTimeout(()=>location.reload(),900);
   }catch(er){$('#serr').textContent=er.message;$('#serr').hidden=false;b.disabled=false;b.textContent='Set up'}});
 }
-window.__hotel={kitchenBatches,metricsOn:typeof metricsOn!=="undefined"?metricsOn:null,moveStart,stats:(d)=>stats(d),flatten,unflatten,get REMOTE(){return REMOTE},Sync,pull,get S(){return S},api,night,bLeft,barDay,meatDay,acct,buyPlan,roomsDay,clashFor,setWD:d=>{WD=d},seed,debtBalances};
+window.__hotel={kitchenBatches,loanStat,loansOn,metricsOn:typeof metricsOn!=="undefined"?metricsOn:null,moveStart,stats:(d)=>stats(d),flatten,unflatten,get REMOTE(){return REMOTE},Sync,pull,get S(){return S},api,night,bLeft,barDay,meatDay,acct,buyPlan,roomsDay,clashFor,setWD:d=>{WD=d},seed,debtBalances};
 start();
 }
 </script>

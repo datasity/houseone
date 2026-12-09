@@ -33,11 +33,13 @@ export const TABLES = {
   DayClose: ['id', 'account', 'date', 'bankActual', 'override', 'banked', 'cashCount', 'otherCash', 'otherTransfer', 'src'],
   Receipts: ['id', 'no', 'date', 'kind', 'ref', 'guest', 'amount', 'by', 'src'],
   KitchenCapital: ['id', 'date', 'amount', 'paid', 'note', 'by', 'src'],
+  Loans: ['id', 'date', 'lender', 'amount', 'repay', 'area', 'into', 'due', 'note', 'by'],
+  LoanPayments: ['id', 'date', 'loan', 'amount', 'from', 'note', 'by'],
   Audit: ['id', 'ts', 'user', 'role', 'action', 'ref', 'before'],
 };
 const cols = t => [...TABLES[t], ...SYS];
 const JSONCOLS = new Set(['hist', 'value', 'extra']);
-const NUMCOLS = new Set(['units', 'open', 'avg', 'sd', 'rate', 'fee', 'cash', 'transfer', 'amount', 'bought', 'ctn', 'sold', 'dmg', 'adj', 'count', 'sales', 'inQty', 'soldQty', 'spoilt', 'spendBank', 'spendCash', 'bankActual', 'override', 'banked', 'cashCount', 'otherCash', 'otherTransfer']);
+const NUMCOLS = new Set(['repay', 'units', 'open', 'avg', 'sd', 'rate', 'fee', 'cash', 'transfer', 'amount', 'bought', 'ctn', 'sold', 'dmg', 'adj', 'count', 'sales', 'inQty', 'soldQty', 'spoilt', 'spendBank', 'spendCash', 'bankActual', 'override', 'banked', 'cashCount', 'otherCash', 'otherTransfer']);
 
 function toRow(t, rec, user) {
   const c = cols(t), extra = {};
@@ -163,6 +165,7 @@ const BAR_TABS = new Set(['BarDays', 'BarLines', 'MeatDays', 'KitchenCapital']);
 export function canWrite(role, table, rec) {
   if (role === 'owner') return true;
   if (!rec) return false;
+  if (rec.paid === 'loan') return false; // only the owner spends loan money
   const area = role === 'desk' ? 'ROOMS' : role === 'bar' ? 'BAR' : '';
   if (!area) return false;
   if (role === 'desk' && ROOM_TABS.has(table)) return true;
@@ -173,7 +176,7 @@ export function canWrite(role, table, rec) {
 }
 // The hotel's own calendar day. Staff may only write records dated today.
 export const lagosToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-export const DATED_TABLES = new Set(['KitchenCapital', 'Receipts', 'Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
+export const DATED_TABLES = new Set(['Loans', 'LoanPayments', 'KitchenCapital', 'Receipts', 'Walkins', 'ShortRests', 'Payments', 'Debts', 'Expenses', 'BarDays', 'BarLines', 'MeatDays', 'DayClose']);
 export function dateOk(role, table, rec) {
   if (role === 'owner' || !DATED_TABLES.has(table) || !rec) return true;
   return String(rec.date || '') === lagosToday();
